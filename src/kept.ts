@@ -3,12 +3,13 @@ import { store } from "./db.js";
 import type { Notice } from "./notices/model.js";
 import { DAY } from "./time.js";
 
-// What stays in the browser for opening the app with no signal: the driver's trips with their stops, what
+// What stays in the browser for opening the app with no signal: the driver's trips with their stops and changes, what
 // other drivers said about those stops, the truck with its permit book, the hours left, and the alerts. Nothing about money.
 
 const KEPT = [
   "trips/open",
   "trips/one",
+  "trips/changes",
   "tips",
   "notices/list",
   "truck/equipment",

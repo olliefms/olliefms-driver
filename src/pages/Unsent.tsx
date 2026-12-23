@@ -20,7 +20,7 @@ const DELAY = {
   other: "other",
 };
 
-export function entryWords({ what, timezone, undone }: Entry): string {
+export function entryWords({ what, tripNumber, timezone, undone }: Entry): string {
   if (what.kind === "paper")
     return what.receipt ? `${what.label}, ${money(what.receipt.amount)}` : what.label;
   if (what.kind === "delay") return `Delayed, ${DELAY[what.reason]}`;
@@ -31,6 +31,7 @@ export function entryWords({ what, timezone, undone }: Entry): string {
   if (what.kind === "drop") return `Drop ${what.unit}`;
   if (what.kind === "defect") return `Defect, ${what.unit}: ${what.description}`;
   if (what.kind === "seen") return `Seen: ${what.words}`;
+  if (what.kind === "got") return `Got it, trip ${tripNumber}`;
   if (what.kind === "hours") return `Hours, ${duration(what.hours.driveMinutes)} drive`;
   const name = what.field === "actualArrival" ? "Arrived" : "Departed";
   if (undone && what.to) return `Undo: ${name.toLowerCase()} ${when(what.to, timezone)}`;

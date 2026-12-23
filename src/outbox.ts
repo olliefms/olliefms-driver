@@ -49,6 +49,8 @@ export type What =
     }
   /** The driver has seen a defect somebody reported. */
   | { kind: "seen"; defect: string; words: string }
+  /** "Got it": the driver knows of a trip's changes, up to the version shown. */
+  | { kind: "got"; version: number }
   /** What is left on the driver's log, for planning. */
   | { kind: "hours"; hours: Body<"hos.hours.create"> & { asOf: string } }
   | Paper;
@@ -210,6 +212,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     lane(`${LOCK}.tips`, ({ what }) => ofPlace(what)),
     lane(`${LOCK}.truck`, ({ what }) => ofTruck(what)),
     lane(`${LOCK}.hours`, ({ what }) => what.kind === "hours"),
+    lane(`${LOCK}.got`, ({ what }) => what.kind === "got", false),
     lane(`${LOCK}.papers`, ({ what }) => what.kind === "paper", false),
   ];
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */

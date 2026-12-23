@@ -1,20 +1,30 @@
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useTitle } from "../context.js";
+import { useNow, useTitle } from "../context.js";
+import { outbox } from "../outbox.js";
 import { Back } from "../shell/Shell.js";
-import { gotIt, useNews, useTrip } from "./queries.js";
+import { type Item, newsOf } from "./news.js";
+import { useNews, useTrip } from "./queries.js";
 
 /** What the office changed, the old beside the new. */
 export function Changed() {
   const { trip: id = "" } = useParams();
-  const news = useNews().find((one) => one.id === id);
+  const { news: all, known, error } = useNews();
   const { trip } = useTrip(id);
+  const now = useNow();
+  const latest = all.find((one) => one.id === id);
+  // As first shown: "Got it" is said to that, and a change made while the driver reads asks again after it.
+  const [shown, setShown] = useState<Item>();
+  if (latest && shown?.tripId !== id) setShown(latest.item);
+  const news = shown?.tripId === id ? newsOf(shown, trip, now) : latest;
   const go = useNavigate();
   useTitle("What changed");
   if (!news)
     return (
       <>
         <Back to={`/trips/${id}`} />
-        <h1>No new changes</h1>
+        <h1>{known ? "No new changes" : error ? "Can't load the changes" : "Loading…"}</h1>
+        {!known && error && <p className="card">{error.message}</p>}
       </>
     );
   return (
@@ -27,7 +37,7 @@ export function Changed() {
       {news.changes.length > 0 && (
         <section className="card changes" aria-label="Changes">
           {news.changes.map((change) => (
-            <div key={`${change.what} ${change.title} ${change.now}`}>
+            <div key={change.id}>
               <b className={change.what === "Added" ? "good" : "warn"}>{change.what}</b>
               {change.title && <p>{change.title}</p>}
               {change.was && (
@@ -50,7 +60,14 @@ export function Changed() {
         type="button"
         className="button go big"
         onClick={() => {
-          gotIt(news, trip);
+          void outbox.add({
+            trip: news.id,
+            tripNumber: news.number,
+            stop: "",
+            stopName: "",
+            timezone: "",
+            what: { kind: "got", version: news.version },
+          });
           go("/");
         }}
       >

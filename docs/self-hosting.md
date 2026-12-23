@@ -115,8 +115,8 @@ Send drivers the app's address. It takes them through three steps:
 ## What to know
 
 - **No signal.** The app opens without a connection and shows the trips, stop
-  details, driver tips, hours left and alerts it last read, up to seven days old. Arrivals,
-  departures, delay reports, hours and scanned papers are kept on the phone and sent when the app is
+  details, changes, driver tips, hours left and alerts it last read, up to seven days old. Arrivals,
+  departures, delay reports, "Got it", hours and scanned papers are kept on the phone and sent when the app is
   open and has a connection, each with the time the driver pressed the button. A
   phone doesn't let a closed web app send them. The top of the screen says how
   many are waiting. One limit: a trip that starts by itself when the last one ends
@@ -158,13 +158,14 @@ Send drivers the app's address. It takes them through three steps:
   somebody entered meanwhile. The driver is told, and can send it again or drop it.
 - **Location.** The app never reads the phone's location. Automatic arrivals come
   from the truck's tablet or telematics.
-- **Changes to a trip.** The app shows what changed since the driver last pressed
-  "Got it" on that phone: stops, appointments, places, numbers, notes, truck and
-  trailer. The office doesn't see that press yet.
+- **Changes to a trip.** The app shows what the office changed since the driver last pressed
+  "Got it", old beside new (notes and the order of stops only as they are now), and the office sees on the trip who has pressed it. It is a tap,
+  not proof that the driver read it. A press without signal is sent later, and covers only what
+  was on the screen: a change made meanwhile asks again. The server decides what counts as a
+  change (its docs/operations/trips.md).
 - **Signing out** removes everything from the phone, and warns first if something
   isn't sent. If a sign-in ends by itself, unsent entries stay on the phone and go
-  out when the same driver signs in again. What the driver last saw of each trip stays
-  for them too, and is deleted when somebody else signs in.
+  out when the same driver signs in again.
 - **Pay.** Alerts about pay and receipts say the amount, also on the lock screen.
   The app keeps nothing about pay on the phone, except receipts that aren't sent yet.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.

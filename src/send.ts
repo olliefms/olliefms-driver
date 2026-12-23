@@ -6,6 +6,7 @@ import { plain } from "./problem.js";
 import { refused } from "./save.js";
 import { DAY, MINUTE, when } from "./time.js";
 import type { Trip } from "./trips/model.js";
+import type { Item } from "./trips/news.js";
 import type { Tip } from "./trips/tips.js";
 import { isOfTruck, sendOfTruck } from "./truck/send.js";
 
@@ -162,6 +163,17 @@ export async function sendEntry(
       }
       return outcome;
     }
+    if (what.kind === "got") {
+      const { items } = await client.me.confirmTrip(trip, { version: what.version });
+      await queries.cancelQueries({ queryKey: ["trips", "changes"] });
+      // What was changed meanwhile still waits.
+      queries.setQueryData<Item[]>(["trips", "changes"], (was) => [
+        ...(was ?? []).filter(({ tripId }) => tripId !== trip),
+        ...items.filter(({ tripId }) => tripId === trip),
+      ]);
+      queries.invalidateQueries({ queryKey: ["trips"] });
+      return "done";
+    }
     if (what.kind === "hours") {
       showHours(queries, await client.hos.hours.create(what.hours, { idempotencyKey }));
       // The entry doesn't wait for these, and with no signal by now they may never come.
@@ -255,6 +267,13 @@ export async function sendEntry(
         queries.invalidateQueries({ queryKey: ["tips"] });
         return "done";
       }
+    }
+    // Whoever was never sent that trip has nothing to confirm, and nobody waits for it.
+    if (missing && what.kind === "got") {
+      queries.setQueryData<Item[]>(["trips", "changes"], (was) =>
+        was?.filter(({ tripId }) => tripId !== trip),
+      );
+      return "done";
     }
     if (missing && trip)
       return {
