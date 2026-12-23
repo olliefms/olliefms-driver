@@ -28,6 +28,11 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
       throw new Error(`config.json: "${key}" must be text`);
   const { server, clientId, theme, scope } = given as Partial<Record<string, string>>;
 
+  // The host fills in {tenant} from the app's own address, and leaves nothing where that has no company in it.
+  if (server && /^https?:\/\/\./.test(server))
+    throw new Error(`No company goes with this address: ${new URL(origin).host}`);
+  if (server && /[{}]/.test(server))
+    throw new Error(`config.json: the web server has to fill in ${server}, as the Caddyfile does`);
   let url: URL;
   try {
     url = new URL(server || origin);
