@@ -37,12 +37,16 @@ export interface Entry {
   what: What;
   /** It was on its way at least once, so the server may have it. */
   tried?: boolean;
+  /** The driver took it back after it may have left. Sending it now means making sure the server hasn't got it. */
+  undone?: boolean;
   /** Why the server, or the app, won't take it as it is. It then waits for the driver. */
   problem?: string;
+  /** The time the server had instead, where that is the problem. */
+  saw?: string | null;
 }
 
 /** What became of sending one: done, turned down with a reason, or to be tried again later. */
-export type Outcome = "done" | "later" | { refused: string };
+export type Outcome = "done" | "later" | { refused: string; saw?: string | null };
 
 export interface Shelf {
   all(): Promise<Entry[]>;
@@ -60,6 +64,7 @@ export const browserShelf: Shelf = {
   remove: (id) => store("outbox", "readwrite", (rows) => rows.delete(id)),
 };
 
+const LOCK = "olliefms-driver.outbox";
 const WAITS = [5_000, 10_000, 20_000, 40_000, 60_000];
 
 export function createOutbox(shelf: Shelf = browserShelf) {
@@ -70,8 +75,8 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   let again = false;
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** Written nowhere but here, because the browser has no room or no database. */
-  const loose = new Set<string>();
+  /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */
+  const loose = new Map<string, Entry>();
   const listeners = new Set<() => void>();
   const channel = globalThis.BroadcastChannel ? new BroadcastChannel("olliefms-driver.outbox") : undefined;
 
@@ -87,21 +92,26 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     if (owner !== mine) return;
     const ids = new Set(found.map(({ id }) => id));
     show(
-      [...found, ...entries.filter(({ id }) => loose.has(id) && !ids.has(id))].sort((a, b) => a.at - b.at),
+      [...found, ...[...loose.values()].filter((one) => one.owner === mine && !ids.has(one.id))].sort(
+        (a, b) => a.at - b.at,
+      ),
     );
   };
   const put = async (entry: Entry) => {
     const kept = await shelf.put(entry);
     if (kept) loose.delete(entry.id);
-    else loose.add(entry.id);
+    else loose.set(entry.id, entry);
     return kept;
   };
+  /** An entry as it is now, which another tab may have changed or sent. */
+  const current = async (id: string) => (await shelf.all()).find((entry) => entry.id === id) ?? loose.get(id);
   const change = async (id: string, part: Partial<Entry>) => {
-    const found = entries.find((entry) => entry.id === id);
+    const found = await current(id);
     if (!found) return undefined;
     const next = { ...found, ...part };
     show(entries.map((entry) => (entry.id === id ? next : entry)));
     await put(next);
+    tellOthers();
     return next;
   };
   const drop = async (id: string) => {
@@ -112,24 +122,32 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   };
 
   const run = async () => {
-    await read();
     for (;;) {
-      const next = entries.find((entry) => !entry.problem);
-      if (!next || !send || !owner) return true;
+      await read();
+      // With no signal nothing leaves, so nothing counts as tried. The browser says when it is back.
+      if (globalThis.navigator?.onLine === false) return true;
+      const first = entries.find((entry) => !entry.problem);
+      if (!first || !send || !owner) return true;
       const mine = owner;
       const how = send;
       // Marked before it leaves: from here on the server may have it, whatever comes back.
-      if (!next.tried) await change(next.id, { tried: true });
-      // Somebody else signed in meanwhile, or the driver took it back.
+      const next = first.tried ? await current(first.id) : await change(first.id, { tried: true });
+      // Somebody else signed in meanwhile.
       if (owner !== mine) return true;
+      if (!next) continue;
+      if (next.undone && !first.tried) {
+        await drop(next.id);
+        continue;
+      }
       const outcome = await how(next);
       if (owner !== mine) return true;
       if (outcome === "later") return false;
-      if (outcome === "done") await drop(next.id);
-      else {
-        await change(next.id, { problem: outcome.refused });
-        tellOthers();
-      }
+      const undoneSince = !next.undone && (await current(next.id))?.undone;
+      if (outcome === "done") {
+        // It got there, and was taken back while it did: around again, to clear it.
+        if (!undoneSince) await drop(next.id);
+      } else if (undoneSince) await drop(next.id);
+      else await change(next.id, { problem: outcome.refused, saw: outcome.saw });
     }
   };
 
@@ -146,9 +164,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
       do {
         again = false;
         // One tab sends at a time, and reads first what another has sent.
-        const sent = navigator.locks
-          ? await navigator.locks.request("olliefms-driver.outbox", run)
-          : await run();
+        const sent = navigator.locks ? await navigator.locks.request(LOCK, run) : await run();
         if (sent) failures = 0;
         else {
           timer = setTimeout(flush, WAITS[Math.min(failures, WAITS.length - 1)]);
@@ -178,7 +194,6 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     },
     /** Whose entries to show and send, and how. Null when nobody is signed in: theirs stay for their return. */
     async open(who: string | null, how?: (entry: Entry) => Promise<Outcome>) {
-      if (who !== owner) loose.clear();
       owner = who;
       send = how;
       clearTimeout(timer);
@@ -198,29 +213,58 @@ export function createOutbox(shelf: Shelf = browserShelf) {
         at: Math.max(Date.now(), (entries.at(-1)?.at ?? 0) + 1),
       };
       show([...entries, made]);
-      loose.add(made.id);
+      loose.set(made.id, made);
       await put(made);
       tellOthers();
       void flush();
       return made;
     },
-    /** Takes one back, and says whether the server can't have it yet. */
+    /**
+     * Takes one back: at once if it never left, else as soon as the server can be asked. False when it is
+     * already sent, and only another entry can undo it.
+     */
     async takeBack(id: string): Promise<boolean> {
-      const found = entries.find((entry) => entry.id === id);
-      if (!found || (found.tried && !found.problem)) return false;
-      await drop(id);
-      return true;
+      const act = async (nobodySends: boolean) => {
+        const found = await current(id);
+        if (!found) return false;
+        if (found.problem || (nobodySends && !found.tried)) {
+          await drop(id);
+          return true;
+        }
+        if (found.what.kind !== "time") return false;
+        await change(id, { undone: true, key: crypto.randomUUID() });
+        void flush();
+        return true;
+      };
+      return navigator.locks
+        ? navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => act(!!lock))
+        : act(!running);
     },
-    /** Asks for a refused one again. The server remembers its answer to a key, so it gets a new one. */
+    /**
+     * Asks for a refused one again: the driver has seen why, and means it. The server remembers its answer
+     * to a key, so it gets a new one.
+     */
     async retry(id: string) {
-      await change(id, { problem: undefined, key: crypto.randomUUID() });
+      const found = await current(id);
+      if (!found) return;
+      const { what, saw, undone } = found;
+      await change(id, {
+        problem: undefined,
+        saw: undefined,
+        key: crypto.randomUUID(),
+        // The server doesn't have it, or the driver has checked. One taken back still has to be looked for.
+        tried: !!undone,
+        what: what.kind === "time" && saw !== undefined ? { ...what, was: saw } : what,
+      });
       void flush();
     },
     flush,
     /** Throws away everything this person has waiting. */
     async clear() {
-      for (const { id } of entries) await shelf.remove(id);
-      loose.clear();
+      for (const { id } of entries) {
+        loose.delete(id);
+        await shelf.remove(id);
+      }
       show([]);
       tellOthers();
     },

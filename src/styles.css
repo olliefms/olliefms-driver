@@ -25,6 +25,9 @@ fieldset {
   border: 0;
   min-width: 0;
 }
+main:focus {
+  outline: none;
+}
 h1 {
   font-size: 1.5rem;
   font-weight: 800;

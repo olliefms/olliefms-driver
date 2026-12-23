@@ -5,6 +5,7 @@ import { useMe, useNow, useTitle } from "../context.js";
 import type { What } from "../outbox.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { HOUR, MINUTE, when } from "../time.js";
+import { useUnsaved } from "../ui/unsaved.js";
 import { against, appointment, isUnderWay, running, type Stop, type Trip } from "./model.js";
 import { useTrip } from "./queries.js";
 import { reportDelay } from "./record.js";
@@ -47,10 +48,12 @@ function Form({ trip, stop, at }: { trip: Trip; stop: Stop | undefined; at: Stop
   const go = useNavigate();
   const [reason, setReason] = useState<Reason>();
   const [notes, setNotes] = useState("");
-  const [eta, setEta] = useState(() => {
+  const [first] = useState(() => {
     const known = stop?.eta ?? stop?.appointmentStart;
     return Math.ceil(Math.max(Date.now(), known ? Date.parse(known) : 0) / QUARTER) * QUARTER + HOUR;
   });
+  const [eta, setEta] = useState(first);
+  useUnsaved(!!reason || !!notes || eta !== first);
   const iso = new Date(eta).toISOString();
   const judged = stop && against(stop, iso);
   return (

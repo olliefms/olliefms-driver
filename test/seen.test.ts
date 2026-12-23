@@ -39,3 +39,22 @@ it("tells a new order from a stop put between two", () => {
     "Added",
   ]);
 });
+
+it("names a new truck, trailer, stop name and address, but not where an older look has none", () => {
+  const was = look(trip([a]));
+  const now = look(
+    trip([{ ...a, name: "Gate 2", facility: { ...a.facility, address: { line1: "9 Oak" } } } as typeof a], {
+      truck: { unitNumber: "12" },
+      trailers: [{ unitNumber: "53" }],
+    } as never),
+  );
+  expect(changes(was, now).map(({ what }) => what)).toEqual([
+    "New truck",
+    "New trailer",
+    "New name",
+    "New address",
+  ]);
+  const { truck: _, trailers: __, ...older } = was;
+  const stops = older.stops.map(({ street: _, ...rest }) => rest);
+  expect(changes({ ...older, stops }, look(trip([a], { truck: { unitNumber: "12" } } as never)))).toEqual([]);
+});

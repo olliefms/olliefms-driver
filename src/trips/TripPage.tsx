@@ -10,6 +10,7 @@ import {
   appointmentName,
   cityOf,
   currentStop,
+  endsTrip,
   isUnderWay,
   kindOf,
   milesOf,
@@ -228,7 +229,7 @@ function Ahead({ trip, stop }: { trip: Trip; stop: Stop }) {
           ))}
         </div>
       )}
-      <Press trip={trip} stop={stop} last={stops.at(-1) === stop} />
+      <Press trip={trip} stop={stop} last={stops.at(-1) === stop && endsTrip(stop)} />
       <div className="three">
         {stop.facility && (
           <a className="button" href={mapsLink(stop.facility)} target="_blank" rel="noreferrer">
@@ -262,7 +263,10 @@ function Press({ trip, stop, last }: { trip: Trip; stop: Stop; last: boolean }) 
   const [ready, setReady] = useState<string>();
   useEffect(() => {
     const timer = setTimeout(() => setReady(which), SETTLE);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      setReady(undefined);
+    };
   }, [which]);
   // The page's first button is ready at once: only one that replaces another waits.
   const [first] = useState(which);

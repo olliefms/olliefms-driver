@@ -16,10 +16,17 @@ export function useTrips() {
     // The alerts stream says when to read sooner.
     refetchInterval: MINUTE,
     queryFn: async ({ signal }) => {
-      const trips: Trip[] = [];
-      for await (const trip of client.trips.listAll({ status: OPEN, limit: 100 }, { signal }))
-        trips.push(trip);
-      return trips;
+      const open = async () => {
+        const trips: Trip[] = [];
+        for await (const trip of client.trips.listAll({ status: OPEN, limit: 100 }, { signal }))
+          trips.push(trip);
+        return trips;
+      };
+      // Finished ones stay "delivered" until the office closes them, which it may never do.
+      const finished = client.trips.list({ status: ["delivered"], order: "newest", limit: 5 }, { signal });
+      const [ahead, { items }] = await Promise.all([open(), finished]);
+      // One finished between the two answers is in both.
+      return [...ahead.filter(({ id }) => !items.some((one) => one.id === id)), ...items];
     },
   });
   const trips = useMemo(() => query.data?.map((trip) => withEntries(trip, entries)), [query.data, entries]);
@@ -86,9 +93,11 @@ export function useNews(): News[] {
       queryFn: () => client.trips.get(id),
     })),
   });
-  const closed = gone.filter((_, i) => ended[i]?.data?.status === "completed").join();
+  const closed = gone
+    .filter((_, i) => ["delivered", "completed"].includes(ended[i]?.data?.status ?? ""))
+    .join();
   useEffect(() => {
-    // Run and closed by the office: nothing to say.
+    // Run to its end: nothing to say.
     for (const id of closed.split(",").filter(Boolean)) setSeen(id, undefined);
   }, [closed]);
   const out: News[] = [];

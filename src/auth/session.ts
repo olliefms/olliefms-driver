@@ -15,7 +15,7 @@ import type { AppConfig } from "../config.js";
 import { forgetKept } from "../kept.js";
 import { ASKED_KEY, clearShown, dropPush, PUSH_KEY } from "../notices/push.js";
 import { outbox } from "../outbox.js";
-import { SEEN_KEY } from "../trips/seen.js";
+import { SEEN_BY_KEY, SEEN_KEY } from "../trips/seen.js";
 
 export type Me = Result<"me.get">;
 
@@ -85,6 +85,8 @@ export class SignOutUnfinished extends Error {}
 
 export interface Session {
   client: OllieClient;
+  /** A client that stops working when this sign-in ends, and never goes on as whoever signs in next. */
+  clientNow(): OllieClient;
   signedIn(): boolean;
   /** Tells one sign-in from the next. Renewing the tokens doesn't change it. */
   signInId(): string | null;
@@ -126,12 +128,15 @@ export function createSession(config: AppConfig): Session {
     current = signInId();
     for (const listener of listeners) listener();
   };
-  /** Removes everything read or chosen by the person signed in. */
+  /** Removes everything read by the person signed in. */
   const clear = () => {
     localStorage.removeItem(tokenKey);
     localStorage.removeItem(idKey);
     localStorage.removeItem(meKey);
+  };
+  const clearSeen = () => {
     localStorage.removeItem(SEEN_KEY);
+    localStorage.removeItem(SEEN_BY_KEY);
   };
 
   addEventListener("storage", (e) => {
@@ -146,6 +151,15 @@ export function createSession(config: AppConfig): Session {
 
   return {
     client,
+    clientNow() {
+      const mine = signInId();
+      const token = async () => {
+        const found = await auth.getToken();
+        if (signInId() !== mine) throw new OllieAuthError("This sign-in has ended");
+        return found;
+      };
+      return createClient({ baseUrl: config.server, auth: { ...auth, getToken: token } });
+    },
     signedIn,
     signInId,
     async signIn(returnTo) {
@@ -186,6 +200,7 @@ export function createSession(config: AppConfig): Session {
         // Renewed a moment ago, then lost. What is left to do is on the sign-in page.
       }
       clear();
+      clearSeen();
       localStorage.removeItem(PUSH_KEY);
       localStorage.removeItem(ASKED_KEY);
       await outbox.clear();
@@ -198,6 +213,7 @@ export function createSession(config: AppConfig): Session {
       void clearShown();
       void forgetKept();
       if (!ended) {
+        clearSeen();
         localStorage.removeItem(PUSH_KEY);
         localStorage.removeItem(ASKED_KEY);
         // Where it ended by itself, what waits is sent when the same person is back.

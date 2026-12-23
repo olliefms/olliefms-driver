@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it("sends in order, one at a time, and waits longer each time nothing answers", async () => {
@@ -89,15 +90,69 @@ it("sets a refused one aside and goes on, and asks again under a new key", async
   expect(new Set(keys).size).toBe(2);
 });
 
-it("takes back only what the server can't have", async () => {
+it("takes back at once what never left, and asks the server about what may have", async () => {
   const box = createOutbox(shelf());
-  await box.open("dale", async () => "later");
+  const sent: [string, boolean][] = [];
+  let answer: Outcome = "later";
+  await box.open("dale", async ({ stop, undone }) => {
+    sent.push([stop, !!undone]);
+    return answer;
+  });
   const first = await box.add(arrival("a"));
   const second = await box.add(arrival("b"));
   await settle();
-  expect(await box.takeBack(first.id)).toBe(false);
   expect(await box.takeBack(second.id)).toBe(true);
   expect(box.entries().map(({ stop }) => stop)).toEqual(["a"]);
+  answer = "done";
+  sent.length = 0;
+  expect(await box.takeBack(first.id)).toBe(true);
+  await settle();
+  expect(sent).toEqual([["a", true]]);
+  expect(box.entries()).toEqual([]);
+  expect(await box.takeBack(first.id)).toBe(false);
+});
+
+it("goes back for one that was taken back while it was on its way", async () => {
+  const box = createOutbox(shelf());
+  const sent: boolean[] = [];
+  let arrive = (_: Outcome) => {};
+  await box.open("dale", ({ undone }) => {
+    sent.push(!!undone);
+    return undone ? Promise.resolve("done") : new Promise((resolve) => (arrive = resolve));
+  });
+  const made = await box.add(arrival("a"));
+  await settle();
+  expect(await box.takeBack(made.id)).toBe(true);
+  arrive("done");
+  await settle();
+  expect(sent).toEqual([false, true]);
+  expect(box.entries()).toEqual([]);
+});
+
+it("sends nothing without signal, so that a mistake can be taken back", async () => {
+  vi.stubGlobal("navigator", { onLine: false });
+  const box = createOutbox(shelf());
+  const how = vi.fn(async (): Promise<Outcome> => "done");
+  await box.open("dale", how);
+  const made = await box.add(arrival("a"));
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(await box.takeBack(made.id)).toBe(true);
+  vi.stubGlobal("navigator", { onLine: true });
+  await box.flush();
+  expect(how).not.toHaveBeenCalled();
+});
+
+it("keeps what it could not write down while the outbox is closed", async () => {
+  const kept = shelf();
+  kept.full = true;
+  const box = createOutbox(kept);
+  await box.open("dale", async () => "later");
+  await box.add(arrival("a"));
+  await box.open(null);
+  await box.open("priya", async () => "done");
+  expect(box.entries()).toEqual([]);
+  await box.open("dale", async () => "later");
+  expect(box.entries()).toHaveLength(1);
 });
 
 it("still sends, and says so, when the browser can't write it down", async () => {

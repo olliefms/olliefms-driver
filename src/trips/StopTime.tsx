@@ -4,6 +4,7 @@ import { useNow, useTitle } from "../context.js";
 import type { TimeField } from "../outbox.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { boxValue, clock, MINUTE, momentOf } from "../time.js";
+import { useUnsaved } from "../ui/unsaved.js";
 import { mayRecord, type Stop, type Trip } from "./model.js";
 import { useTrip } from "./queries.js";
 import { recordTime } from "./record.js";
@@ -33,11 +34,11 @@ function Form(props: { trip: Trip; stop: Stop; field: TimeField; word: string })
   const now = useNow();
   const go = useNavigate();
   const zone = stop.timezone;
-  const [at, setAt] = useState(() => {
-    const was = stop[field];
-    return was ? Date.parse(was) : Date.now();
-  });
-  const from = field === "actualDeparture" && stop.actualArrival ? Date.parse(stop.actualArrival) : 0;
+  const [first] = useState(() => (stop[field] ? Date.parse(stop[field]) : Date.now()));
+  const [at, setAt] = useState(first);
+  useUnsaved(at !== first);
+  // A second later, because the server shows the arrival without the part of a second that it keeps.
+  const from = field === "actualDeparture" && stop.actualArrival ? Date.parse(stop.actualArrival) + 1_000 : 0;
   const to =
     field === "actualArrival" && stop.actualDeparture
       ? Date.parse(stop.actualDeparture)
@@ -102,6 +103,18 @@ function Form(props: { trip: Trip; stop: Stop; field: TimeField; word: string })
       <button type="submit" className="button go big">
         Save time
       </button>
+      {stop[field] && !(field === "actualArrival" && stop.actualDeparture) && (
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            void recordTime(trip, stop, field, null, `${word} cleared`);
+            go(page);
+          }}
+        >
+          Clear time
+        </button>
+      )}
     </form>
   );
 }

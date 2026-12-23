@@ -11,7 +11,7 @@ const about = (trip: Trip, stop: Stop) => ({
   timezone: stop.timezone,
 });
 
-/** Takes an entry back: before it is sent it was never made, and after that the old time is sent again. */
+/** Takes an entry back. Once the server has it, the time before it is entered again. */
 async function undo(entry: Entry) {
   if (await outbox.takeBack(entry.id)) return;
   const { what, trip, tripNumber, stop, stopName, timezone } = entry;
@@ -26,14 +26,14 @@ async function undo(entry: Entry) {
   });
 }
 
-/** Records when the driver came to a stop or left it. */
-export async function recordTime(trip: Trip, stop: Stop, field: TimeField, at: number, words: string) {
-  const to = new Date(at).toISOString();
+/** Records when the driver came to a stop or left it, or clears it. */
+export async function recordTime(trip: Trip, stop: Stop, field: TimeField, at: number | null, words: string) {
+  const to = at === null ? null : new Date(at).toISOString();
   const entry = await outbox.add({
     ...about(trip, stop),
     what: { kind: "time", field, to, was: stop[field] },
   });
-  say(`${words} ${clock(at, stop.timezone)}`, () => void undo(entry));
+  say(at === null ? words : `${words} ${clock(at, stop.timezone)}`, () => void undo(entry));
 }
 
 export async function reportDelay(trip: Trip, stop: Stop, what: Omit<What & { kind: "delay" }, "kind">) {

@@ -7,8 +7,8 @@ export type Stop = NonNullable<Trip["stops"]>[number];
 export type Status = Trip["status"];
 export type Tone = "good" | "watch" | "plain";
 
-/** What the driver has ahead, and what was just finished. */
-export const OPEN: Status[] = ["planned", "assigned", "dispatched", "in_transit", "delivered"];
+/** What the driver has ahead. */
+export const OPEN: Status[] = ["planned", "assigned", "dispatched", "in_transit"];
 
 const KIND: Record<Stop["type"], string> = {
   pickup: "Pickup",
@@ -42,6 +42,8 @@ export const isUnderWay = (trip: Trip): boolean =>
 export const running = (trip: Trip): Stop[] => (trip.stops ?? []).filter(({ skipped }) => !skipped);
 export const currentStop = (trip: Trip): Stop | undefined =>
   running(trip).find(({ actualDeparture }) => !actualDeparture);
+/** Whether leaving a trip's last stop finishes it. The server keeps one open that only passes a waypoint. */
+export const endsTrip = (last: Stop | undefined): boolean => !!last && last.type !== "waypoint";
 export const cityOf = (stop: Stop): string =>
   stop.facility ? `${stop.facility.city}, ${stop.facility.state}` : "";
 
@@ -117,19 +119,22 @@ export function withEntries(trip: Trip, entries: Entry[]): Trip {
   if (!mine.length || !trip.stops) return trip;
   const stops = trip.stops.map((stop) => {
     let next = stop;
-    for (const { stop: id, what } of mine) {
+    for (const { stop: id, what, undone } of mine) {
       if (id !== stop.id) continue;
+      const to = what.kind === "delay" ? null : undone ? what.was : what.to;
       if (what.kind === "delay") next = what.eta ? { ...next, eta: what.eta, etaOpensAt: null } : next;
       else if (what.field === "actualArrival")
-        next = { ...next, actualArrival: what.to, arrivalSource: what.to ? "manual" : null };
-      else next = { ...next, actualDeparture: what.to, departureSource: what.to ? "manual" : null };
+        next = { ...next, actualArrival: to, arrivalSource: to ? "manual" : null };
+      else next = { ...next, actualDeparture: to, departureSource: to ? "manual" : null };
     }
     return next;
   });
   const next = { ...trip, stops };
   if (!["dispatched", "in_transit", "delivered"].includes(trip.status)) return next;
-  const left = stops.some(({ actualDeparture }) => actualDeparture);
-  return { ...next, status: !currentStop(next) ? "delivered" : left ? "in_transit" : "dispatched" };
+  const live = running(next);
+  const started = (live.find(({ type }) => type === "pickup") ?? live[0])?.actualDeparture;
+  const over = !currentStop(next) && endsTrip(live.at(-1));
+  return { ...next, status: !started ? "dispatched" : over ? "delivered" : "in_transit" };
 }
 
 const starts = (trip: Trip): number => {

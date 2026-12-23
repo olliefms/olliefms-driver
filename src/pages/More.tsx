@@ -111,7 +111,11 @@ function SignOut() {
         type="button"
         className="button"
         disabled={busy}
-        onClick={() => (waiting > 0 ? setAsks(true) : void leave())}
+        onClick={() => {
+          setUnreached(false);
+          if (waiting > 0) setAsks(true);
+          else void leave();
+        }}
       >
         {busy ? "Signing out…" : "Sign out"}
       </button>

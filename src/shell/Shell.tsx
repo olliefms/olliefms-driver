@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { useEntries, useOnline, useTitle } from "../context.js";
 import { useUnread } from "../notices/queries.js";
@@ -18,7 +18,7 @@ function Net() {
   if (stuck)
     return (
       <Link to="/unsent" className="net warn">
-        {stuck} not accepted
+        {stuck} not accepted{waiting > 0 && `, ${waiting} waiting`}
       </Link>
     );
   if (waiting)
@@ -63,7 +63,18 @@ export function Shell({ children }: { children: ReactNode }) {
   const unread = useUnread();
   const trips = useTrips();
   const trip = trips.current;
-  const onTrip = /^\/trips\/(?!past)/.test(useLocation().pathname);
+  const { pathname } = useLocation();
+  const onTrip = /^\/trips\/(?!past)/.test(pathname);
+  const main = useRef<HTMLElement>(null);
+  const [opened] = useState(pathname);
+  const moved = useRef(false);
+  // What was pressed is gone with the last page: a keyboard or a screen reader goes on from the new one's top.
+  useEffect(() => {
+    if (pathname !== opened) moved.current = true;
+    if (!moved.current) return;
+    main.current?.focus({ preventScroll: true });
+    if (!location.hash) main.current?.scrollTo(0, 0);
+  }, [pathname, opened]);
   return (
     <div className="shell">
       <header>
@@ -74,7 +85,9 @@ export function Shell({ children }: { children: ReactNode }) {
         </strong>
         <Net />
       </header>
-      <main>{children}</main>
+      <main ref={main} tabIndex={-1}>
+        {children}
+      </main>
       <Saying />
       <nav aria-label="Main">
         <NavLink to="/" end className={({ isActive }) => (isActive || onTrip ? "active" : "")}>

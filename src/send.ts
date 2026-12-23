@@ -6,8 +6,6 @@ import { refused } from "./save.js";
 import { DAY, MINUTE, when } from "./time.js";
 import type { Trip } from "./trips/model.js";
 
-/** After this long, somebody may have changed the stop since the driver pressed the button. */
-const STALE = 2 * MINUTE;
 /** The server remembers a request's key for a day. */
 const REMEMBERED = DAY - 10 * MINUTE;
 
@@ -26,10 +24,9 @@ async function show(queries: QueryClient, trip: Trip) {
 /** Sends one entry, and says what became of it. */
 export async function sendEntry(client: OllieClient, queries: QueryClient, entry: Entry): Promise<Outcome> {
   const { what, trip, stop, key: idempotencyKey } = entry;
-  const age = Date.now() - entry.at;
   try {
     if (what.kind === "delay") {
-      if (entry.tried && age > REMEMBERED)
+      if (entry.tried && Date.now() - entry.at > REMEMBERED)
         return { refused: "It may have been sent already. Check with dispatch." };
       await client.checkCalls.create(
         trip,
@@ -45,25 +42,25 @@ export async function sendEntry(client: OllieClient, queries: QueryClient, entry
         { idempotencyKey },
       );
     } else {
-      if (entry.tried || age > STALE) {
-        const now = await client.trips.get(trip);
-        const there = now.stops?.find(({ id }) => id === stop);
-        if (!there) return { refused: "This stop is no longer on the trip." };
-        const has = there[what.field];
-        const source = what.field === "actualArrival" ? there.arrivalSource : there.departureSource;
-        if (alike(has, what.to)) {
-          await show(queries, now);
-          return "done";
-        }
-        // A person's time is not written over by an older one. The truck's own is.
-        if (has && source === "manual" && !alike(has, what.was)) {
-          await show(queries, now);
-          return { refused: `Dispatch has entered ${when(has, entry.timezone)}.` };
-        }
+      // Read first, always: the page the driver pressed on may have been hours old.
+      const now = await client.trips.get(trip);
+      const there = now.stops?.find(({ id }) => id === stop);
+      if (!there) return entry.undone ? "done" : { refused: "This stop is no longer on the trip." };
+      const has = there[what.field];
+      const source = what.field === "actualArrival" ? there.arrivalSource : there.departureSource;
+      if (entry.undone ? !alike(has, what.to) : alike(has, what.to)) {
+        await show(queries, now);
+        return "done";
       }
+      // A person's time is not written over by an older one. The truck's own is.
+      if (!entry.undone && has && source === "manual" && !alike(has, what.was)) {
+        await show(queries, now);
+        return { refused: `Someone else has entered ${when(has, entry.timezone)}.`, saw: has };
+      }
+      const to = entry.undone ? what.was : what.to;
       await show(
         queries,
-        await client.trips.updateStop(trip, stop, { [what.field]: what.to }, { idempotencyKey }),
+        await client.trips.updateStop(trip, stop, { [what.field]: to }, { idempotencyKey }),
       );
     }
     queries.invalidateQueries({ queryKey: ["trips"] });

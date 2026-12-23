@@ -29,6 +29,7 @@ import { Delayed } from "./trips/Delayed.js";
 import { Past } from "./trips/Past.js";
 import { StopPage } from "./trips/StopPage.js";
 import { StopTime } from "./trips/StopTime.js";
+import { claimSeen } from "./trips/seen.js";
 import { Home, TripPage } from "./trips/TripPage.js";
 
 const overBecause = (e: unknown) =>
@@ -53,11 +54,13 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
     session.forget(true);
   }, [over, session]);
 
-  if (location.pathname === "/about") return <About />;
-  if (!signedIn || over) return <SignedOut returnTo={here} ended={ended || over} problem={signInProblem} />;
+  const about = location.pathname === "/about";
+  if (!signedIn || over)
+    return about ? <About /> : <SignedOut returnTo={here} ended={ended || over} problem={signInProblem} />;
 
   // Opens at once as the person it last knew, with signal or not. The server still checks every request.
   const who: Me | undefined = me.data ?? session.lastMe();
+  if (about && !who?.driverProfileId) return <About />;
   if (!who)
     return me.error ? (
       <Notice title="No signal">
@@ -70,15 +73,16 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
       <Notice title="Opening…" />
     );
   if (!who.driverProfileId) return <NotADriver me={who} />;
-  return <SignedIn me={who} />;
+  return <SignedIn me={who} about={about} />;
 }
 
-function SignedIn({ me }: { me: Me }) {
+function SignedIn({ me, about }: { me: Me; about: boolean }) {
   const { session } = useApp();
   const queries = useQueryClient();
   useEffect(() => keepCopy(queries, session.signInId), [queries, session]);
   useEffect(() => {
-    void outbox.open(me.id, (entry) => sendEntry(session.client, queries, entry));
+    const client = session.clientNow();
+    void outbox.open(me.id, (entry) => sendEntry(client, queries, entry));
     return () => void outbox.open(null);
   }, [me.id, session, queries]);
   useAlertsLive(me);
@@ -88,6 +92,9 @@ function SignedIn({ me }: { me: Me }) {
   // Set before anything below shows a time, and all of it anew when the person chooses another zone.
   const zone = me.preferences?.timeZone ?? null;
   setHere(zone);
+  claimSeen(me.id);
+  // Inside, so that sending goes on while it is read.
+  if (about) return <About />;
   if (asks.state === "wait") return <Notice title="Opening…" />;
   if (asks.state === "ask") return <AskForAlerts me={me} publicKey={asks.key} close={asks.close} />;
   return (

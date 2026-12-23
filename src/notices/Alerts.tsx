@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useTitle } from "../context.js";
 import { when } from "../time.js";
+import { unsaved } from "../ui/unsaved.js";
 import { pageOf } from "./model.js";
 import { PhoneAlerts } from "./PhoneAlerts.js";
 import { useAlerts, useMarkRead } from "./queries.js";
@@ -73,6 +74,8 @@ export function useOpened() {
     const open = (e: MessageEvent<{ open?: unknown }>) => {
       const to = e.data?.open;
       if (typeof to !== "string" || !to.startsWith("/open?")) return;
+      // Without an answer it opens a window of its own.
+      if (unsaved()) return;
       e.ports[0]?.postMessage("opened");
       go(to);
     };

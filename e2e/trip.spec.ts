@@ -177,3 +177,54 @@ test("times are shown on the stop's clock", async ({ page }) => {
   // Louisville is on Eastern time, which the browser of these tests is not.
   await expect(page.getByText(/ E[SD]T/).first()).toBeVisible();
 });
+
+test("without signal, Undo leaves nothing to send", async ({ page, context }) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  const arrive = page.getByRole("button", { name: "Arrive", exact: true });
+  await expect(arrive).toBeVisible();
+  await context.setOffline(true);
+  await arrive.click();
+  await expect(page.getByText("1 waiting to send")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("No signal")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByText("All sent")).toBeVisible(SOON);
+  expect((await world.read()).stops[0]).toMatchObject({ actualArrival: null, geofencePaused: false });
+});
+
+test("a time that someone else entered first is kept until the driver says otherwise", async ({
+  page,
+  context,
+}) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Arrive", exact: true }).click();
+  const path = `trips/${world.trip.id}/stops/${(await world.read()).stops[0].id}`;
+  const theirs = at(-0.5);
+  await office("PATCH", path, { actualArrival: theirs });
+  await context.setOffline(false);
+  await page.getByRole("link", { name: "1 not accepted" }).click(SOON);
+  await expect(page.getByText(/Someone else has entered/)).toBeVisible();
+  await page.getByRole("link", { name: "More" }).click();
+  await page.getByRole("link", { name: "About" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: /Not sent yet/ }).click();
+  await page.getByRole("button", { name: "Send again" }).click();
+  await expect(page.getByText("Everything is sent.")).toBeVisible();
+  const { actualArrival } = (await world.read()).stops[0];
+  expect(Date.parse(actualArrival) - Date.parse(theirs)).toBeGreaterThan(20 * 60_000);
+});
+
+test("a time entered by mistake is cleared on the stop's page", async ({ page }) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await page.getByRole("button", { name: "Arrive", exact: true }).click();
+  await expect.poll(async () => (await world.read()).stops[0].actualArrival).toBeTruthy();
+  await page.getByRole("link", { name: /Ridgeway.*Here/ }).click();
+  await page.getByRole("link", { name: /^Arrived/ }).click();
+  await page.getByRole("button", { name: "Clear time" }).click();
+  await expect.poll(async () => (await world.read()).stops[0].actualArrival).toBeNull();
+});

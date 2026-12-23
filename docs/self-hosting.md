@@ -112,16 +112,22 @@ Send drivers the app's address. It takes them through three steps:
   departures and delay reports are kept on the phone and sent when the app is
   open and has a connection, each with the time the driver pressed the button. A
   phone doesn't let a closed web app send them. The top of the screen says how
-  many are waiting.
+  many are waiting. One limit: a trip that starts by itself when the last one ends
+  is started by the server, so its times can be entered once the last departure
+  has been sent.
 - **Corrections.** A time that reaches the server late doesn't replace one that
   somebody entered meanwhile. The driver is told, and can send it again or drop it.
 - **Location.** The app never reads the phone's location. Automatic arrivals come
   from the truck's tablet or telematics.
 - **Changes to a trip.** The app shows what changed since the driver last pressed
-  "Got it" on that phone. The office doesn't see that press yet.
+  "Got it" on that phone: stops, appointments, places, numbers, notes, truck and
+  trailer. The office doesn't see that press yet.
 - **Signing out** removes everything from the phone, and warns first if something
   isn't sent. If a sign-in ends by itself, unsent entries stay on the phone and go
-  out when the same driver signs in again.
+  out when the same driver signs in again. What the driver last saw of each trip stays
+  for them too, and is deleted when somebody else signs in.
+- **Pay.** Alerts about pay and receipts say the amount, also on the lock screen.
+  The app doesn't keep them on the phone.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.
 
 | What you see                                     | Likely cause                                                              |

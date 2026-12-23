@@ -13,9 +13,10 @@ const DELAY = {
   other: "other",
 };
 
-export function entryWords({ what, timezone }: Entry): string {
+export function entryWords({ what, timezone, undone }: Entry): string {
   if (what.kind === "delay") return `Delayed, ${DELAY[what.reason]}`;
   const name = what.field === "actualArrival" ? "Arrived" : "Departed";
+  if (undone && what.to) return `Undo: ${name.toLowerCase()} ${when(what.to, timezone)}`;
   return what.to ? `${name} ${when(what.to, timezone)}` : `${name}: cleared`;
 }
 

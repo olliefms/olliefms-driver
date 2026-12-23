@@ -87,7 +87,7 @@ export function useAlertsLive(me: Me) {
   }, [allowed, session, queries]);
 }
 
-/** Puts the phone's own alerts right at each opening, and the count on the app's icon. */
+/** Puts the phone's own alerts right at each opening. */
 export function useKeptPush(me: Me) {
   const { client } = useApp().session;
   const allowed = can(me, "push.subscribe");
