@@ -3,11 +3,14 @@ import { QueryClient } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { keepInspection, keptInspection } from "../src/inspect/draft.js";
 import {
+  answered,
   asked,
   begin,
   type Draft,
   type Form,
   isOther,
+  isThere,
+  newlyKnown,
   type Report,
   restOk,
   stillThere,
@@ -76,8 +79,8 @@ it("says OK for what is left, and leaves what was found", () => {
   const found = { ...(sheets.t as never as Draft["sheets"][string]), items: { tires: { result: "defect" } } };
   const { items } = restOk(unit, found as Draft["sheets"][string]);
   expect(Object.entries(items).map(([key, { result }]) => `${key} ${result}`)).toEqual([
-    "lights ok",
     "tires defect",
+    "lights ok",
     "wheels ok",
     "leaks ok",
   ]);
@@ -89,7 +92,7 @@ it("sends old and new defects with their photos, and names what is gone", () => 
   if (!unit) throw new Error();
   let sheet = stillThere(unit, { items: {}, known: {} }, "old", true);
   // Lights are the only part it can be.
-  expect(sheet.items.lights).toEqual({ result: "defect", same: "old" });
+  expect(sheet.items.lights).toEqual({ result: "defect", same: "old", byItself: true });
   sheet = stillThere(unit, sheet, "flat", false);
   sheet.items.tires = { result: "defect", words: "Nail ", safe: false };
   sheet = restOk(unit, sheet);
@@ -113,8 +116,8 @@ it("sends old and new defects with their photos, and names what is gone", () => 
     trailers: [{ trailerId: "a", items: [{ key: "doors", result: "ok" }] }],
   });
   expect(sent.photos).toEqual([
-    { unit: "t", at: 0, from: 0, count: 1 },
-    { unit: "t", at: 1, from: 1, count: 2 },
+    { unit: "t", item: "lights", at: 0, from: 0, count: 1 },
+    { unit: "t", item: "tires", at: 1, from: 1, count: 2 },
   ]);
   expect(sent.pages.map(({ byteLength }) => byteLength)).toEqual([1, 2, 3]);
 });
@@ -177,7 +180,8 @@ const inspection: What = {
   report,
   words: "Pre-trip",
   units: { a: "53A" },
-  photos: [{ unit: "t", at: 0, from: 0, count: 1 }],
+  photos: [{ unit: "t", item: "tires", at: 0, from: 0, count: 1 }],
+  draft: started(),
 };
 const answer = (status: number, code: string, path: string) =>
   new OllieApiError("me.submitInspection", status, {
@@ -247,34 +251,80 @@ it("offers to send the report without a trailer that wasn't hooked", async () =>
 
 it("asks for a signature until this driver knows what the report says now", () => {
   const at = (hours: number) => new Date(NOW + hours * HOUR).toISOString();
-  const report = (certified?: string, reviewed?: string) =>
-    ({
-      id: "r",
-      signature: { driverId: "kim", at: at(0) },
-      units: [
-        {
-          awaitsReview: true,
-          defects: [{ certification: certified ? { at: certified } : null }],
-          reviews: reviewed ? [{ driverId: "dale", at: reviewed }] : [],
-        },
-      ],
-    }) as unknown as Report;
+  const unit = (unitId: string, certified?: string, reviewed?: string, uncertified: string[] = []) => ({
+    unitId,
+    awaitsReview: true,
+    defects: [{ defectId: "d", certification: certified ? { at: certified } : null }],
+    reviews: reviewed ? [{ driverId: "dale", at: reviewed, uncertifiedDefectIds: uncertified }] : [],
+  });
+  const report = (...units: object[]) =>
+    ({ id: "r", signature: { driverId: "kim", at: at(0) }, units }) as unknown as Report;
   const asks = (driver: string, one: Report, entries: Entry[] = []) =>
     toSign({ ...form, toReview: [one] } as Form, driver, entries).length > 0;
-  expect(asks("dale", report())).toBe(true);
-  expect(asks("dale", report(undefined, at(1)))).toBe(false);
-  expect(asks("dale", report(at(2), at(1)))).toBe(true);
+  expect(asks("dale", report(unit("t")))).toBe(true);
+  expect(asks("dale", report(unit("t", undefined, at(1), ["d"])))).toBe(false);
+  expect(asks("dale", report(unit("t", at(2), at(1), ["d"])))).toBe(true);
+  // Signed after the repair, by a phone that hadn't heard of it.
+  expect(asks("dale", report(unit("t", at(1), at(2), ["d"])))).toBe(true);
+  // The other unit is behind somebody else's truck by now.
+  expect(asks("dale", report(unit("t", undefined, at(1), ["d"]), unit("gone")))).toBe(false);
   // Whoever wrote it.
-  expect(asks("kim", report())).toBe(false);
-  expect(asks("kim", report(at(2)))).toBe(true);
+  expect(asks("kim", report(unit("t")))).toBe(false);
+  expect(asks("kim", report(unit("t", at(2))))).toBe(true);
   const signed = { kind: "review", inspection: "r", words: "", signedName: "", reviewedAt: "", readAt: "" };
-  expect(asks("dale", report(), [entry(signed as What)])).toBe(false);
+  expect(asks("dale", report(unit("t")), [entry(signed as What)])).toBe(false);
 });
 
-it("brings back an inspection begun this shift, to the same person", () => {
+it("puts a defect under one part only, and takes back what followed from an answer", () => {
+  const [unit] = started().units;
+  if (!unit) throw new Error();
+  const empty = { items: {}, known: {} };
+  // Named under the brakes first, it doesn't mark the lights as well.
+  let sheet = answered(empty, "tires", { result: "defect", same: "old" });
+  sheet = stillThere(unit, sheet, "old", true);
+  expect(sheet.items.lights).toBeUndefined();
+  // "Still there" by mistake, then "Gone".
+  sheet = stillThere(unit, stillThere(unit, empty, "old", true), "old", false);
+  expect(sheet.items).toEqual({});
+  // The part was OK after all: it stays so.
+  sheet = answered(stillThere(unit, empty, "old", true), "lights", { result: "ok" });
+  expect(stillThere(unit, sheet, "old", false).items).toEqual({ lights: { result: "ok" } });
+  // Passed on the way to another choice, it is as gone as the driver said.
+  sheet = answered(stillThere(unit, empty, "flat", false), "tires", { result: "defect", same: "flat" });
+  expect(isThere(sheet, "flat")).toBe(true);
+  expect(isThere(answered(sheet, "tires", { same: undefined }), "flat")).toBe(false);
+});
+
+it("doesn't call a part OK where a defect may be on it", () => {
+  const [unit] = started().units;
+  if (!unit) throw new Error();
+  const { items } = restOk(unit, stillThere(unit, { items: {}, known: {} }, "flat", true));
+  expect(Object.keys(items)).toEqual(["lights", "leaks"]);
+});
+
+it("says which defects were reported after the driver began", () => {
   const draft = started();
-  keepInspection("dale", draft);
-  expect(keptInspection("dale", NOW + HOUR)).toEqual(draft);
-  expect(keptInspection("kim", NOW + HOUR)).toBeUndefined();
-  expect(keptInspection("dale", NOW + 13 * HOUR)).toBeUndefined();
+  const later = structuredClone(form);
+  later.units[0]?.openDefects.push({ id: "hose", description: "Hose rubbing" } as never);
+  expect(newlyKnown(draft, form)).toEqual([]);
+  expect(newlyKnown(draft, later).map(({ unit, known }) => [unit.id, known[0]?.id])).toEqual([["t", "hose"]]);
+});
+
+it("keeps the word that a defect is gone, however long the notes are", () => {
+  const draft = started();
+  draft.notes = "x".repeat(1_000);
+  for (const unit of draft.units) for (const one of unit.known) one.description = "\u{1f6de}".repeat(500);
+  draft.sheets = { t: { items: {}, known: { old: { there: false }, flat: { there: false } } } };
+  const { notes = "" } = toReport(draft, "Dale", none, NOW).report;
+  expect(notes.match(/Not there any more/g)).toHaveLength(2);
+  expect(notes.isWellFormed()).toBe(true);
+});
+
+it("brings back an inspection begun this shift, to the same person, until it is signed", () => {
+  const draft = started();
+  keepInspection("dale", draft, NOW);
+  expect(keptInspection("dale", [], NOW + HOUR)).toEqual(draft);
+  expect(keptInspection("kim", [], NOW + HOUR)).toBeUndefined();
+  expect(keptInspection("dale", [], NOW + 13 * HOUR)).toBeUndefined();
+  expect(keptInspection("dale", [entry(inspection)], NOW + HOUR)).toBeUndefined();
 });

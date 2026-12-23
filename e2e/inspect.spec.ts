@@ -131,3 +131,51 @@ test("the next driver reads the last report with its repair, and signs it", asyn
   await expect.poll(async () => (await reviews()).length, SOON).toBe(1);
   expect(await reviews()).toMatchObject([{ name: "Kim Ro", certified: true }]);
 });
+
+test("a report that was refused can be changed and signed again", async ({ page }) => {
+  const world = await driverInTruck();
+  await signIn(page, world.username);
+  await page.getByRole("link", { name: /Pre-trip inspection/ }).click();
+  await page.getByRole("checkbox", { name: /^Trailer/ }).uncheck();
+  await choose(page, /^Truck 12/, "Horn", "Defect");
+  await page.getByLabel("What's wrong").fill("Silent");
+  await page
+    .getByRole("group", { name: "Safe to drive?" })
+    .getByRole("radio", { name: "Yes", exact: true })
+    .check();
+  await page.getByLabel(/^Choose from phone/).setInputFiles("public/icon-512.png");
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await page.getByRole("button", { name: "The rest is OK" }).click();
+  await page.getByLabel("Sign with your full name").fill("Dale Hart");
+  const refusal = {
+    type: "https://olliefms.org/problems/validation",
+    title: "No",
+    status: 400,
+    detail: "No.",
+  };
+  await page.route("**/v1/me/inspections", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 400,
+          contentType: "application/problem+json",
+          headers: { "access-control-allow-origin": "*" },
+          body: JSON.stringify(refusal),
+        })
+      : route.continue(),
+  );
+  await page.getByRole("button", { name: "Sign and send" }).click();
+  await page.getByRole("link", { name: "1 not accepted" }).click(SOON);
+  await page.unroute("**/v1/me/inspections");
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.getByLabel("What's wrong")).toHaveValue("Silent");
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await page.getByLabel("What's wrong").fill("Horn is silent");
+  await page.getByLabel("Sign with your full name").fill("Dale Hart");
+  await page.getByRole("button", { name: "Sign and send" }).click();
+  await expect(page.getByText("All sent")).toBeVisible(SOON);
+  const reports = await reportsOf(world.truck.id);
+  expect(reports).toHaveLength(1);
+  expect(reports[0].units).toMatchObject([
+    { defects: [{ description: "Horn is silent", documentIds: [expect.any(String)] }] },
+  ]);
+});

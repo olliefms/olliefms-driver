@@ -1,31 +1,36 @@
 import { can } from "@olliefms/sdk";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { useMe, useTitle } from "../context.js";
+import { useMe, useNow, useTitle } from "../context.js";
 import { outbox, type Pages } from "../outbox.js";
 import { clearDraft, handOver, readDraft, setDraft, useDraft } from "../scan/draft.js";
 import { PageShots, tooMuch } from "../scan/PageShots.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { say } from "../shell/said.js";
+import { MINUTE, when } from "../time.js";
 import { NoTruck } from "../truck/NoTruck.js";
 import { useTruck } from "../truck/queries.js";
 import { Sure } from "../ui/Sure.js";
-import { keepInspection, keptInspection, photosOf } from "./draft.js";
+import { forgetInspection, keepInspection, keptInspection, photosOf } from "./draft.js";
 import {
   type Answer,
   type Answered,
+  answered,
   begin,
   type Draft,
   isOther,
+  isThere,
   KIND,
   type Kind,
   MOST_NOTES,
   nameOf,
+  newlyKnown,
   restOk,
   type Sheet,
   stillThere,
   toReport,
   type Unit,
+  wordsOf,
 } from "./model.js";
 import { useInspection } from "./queries.js";
 
@@ -41,33 +46,42 @@ export function InspectForm() {
   const wanted = (useLocation().state as { kind?: Kind } | null)?.kind ?? "pre_trip";
   const { truck: equipment, error } = useTruck();
   const { data: form, error: noForm } = useInspection();
-  const [draft, setDraftNow] = useState(() => keptInspection(me.id));
+  /** Held from the first answer on: what is on the list then doesn't change under the driver's thumb. */
+  const [held, setHeld] = useState(() => keptInspection(me.id, outbox.entries()));
   const [anew, setAnew] = useState(0);
-  const change = (next: Draft) => {
-    setDraftNow(next);
-    keepInspection(me.id, next);
-  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: started over, it begins now
+  const fresh = useMemo(
+    () => form && equipment && begin(form, equipment, wanted),
+    [form, equipment, wanted, anew],
+  );
+  const [resumed] = useState(!!held);
+  useEffect(() => {
+    // Of an inspection that was never signed. Photos the phone has no room for may still be of a signed one.
+    if (!resumed && !outbox.loose()) void clearDraft(photosOf(me.id));
+  }, [resumed, me.id]);
   if (!can(me, "me.submitInspection")) return <Plain title="You can't sign an inspection" />;
-  let first = draft;
-  if (!first) {
+  const draft = held ?? fresh;
+  if (!draft) {
     if (!equipment || !form) return <NoTruck error={error ?? noForm} />;
-    if (!equipment.truck)
-      return <Plain title="You're not in a truck">{<p>Dispatch puts you in one.</p>}</Plain>;
-    first = begin(form, equipment, wanted);
+    return <Plain title="You're not in a truck">{<p>Dispatch puts you in one.</p>}</Plain>;
   }
-  if (!first) return null;
   return (
     <Filling
       key={anew}
-      // Held from here on: what is on the list doesn't change under the driver's thumb.
-      first={first}
-      change={change}
-      other={!!draft && !!equipment && isOther(draft, equipment)}
+      draft={draft}
+      begun={!!held}
+      change={(next) => {
+        setHeld(next);
+        keepInspection(me.id, next);
+      }}
+      other={!!held && !!equipment && isOther(held, equipment)}
+      added={held && form ? newlyKnown(held, form) : []}
+      unread={form ? draft.units.filter(({ id }) => !form.units.some((one) => one.id === id)) : []}
       unsent={equipment?.trailers.filter(({ id }) => !id).map(({ unitNumber }) => unitNumber) ?? []}
       restart={() => {
-        keepInspection(me.id, undefined);
+        forgetInspection();
         void clearDraft(photosOf(me.id));
-        setDraftNow(undefined);
+        setHeld(undefined);
         setAnew((was) => was + 1);
       }}
     />
@@ -75,24 +89,27 @@ export function InspectForm() {
 }
 
 function Filling(props: {
-  first: Draft;
+  draft: Draft;
+  begun: boolean;
   change: (draft: Draft) => void;
   other: boolean;
+  added: ReturnType<typeof newlyKnown>;
+  unread: Unit[];
   unsent: string[];
   restart: () => void;
 }) {
-  const { first, change, other, unsent, restart } = props;
+  const { draft, begun, change, other, added, unread, unsent, restart } = props;
   const me = useMe();
+  const now = useNow();
   const go = useNavigate();
-  const [draft, setNow] = useState(first);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const pressed = useRef(false);
   const latest = useRef(draft);
+  latest.current = draft;
   const set = (part: Partial<Draft>) => {
     latest.current = { ...latest.current, ...part };
-    setNow(latest.current);
     change(latest.current);
   };
   const setSheet = (unit: string, how: (was: Sheet) => Sheet) => {
@@ -108,7 +125,7 @@ function Filling(props: {
     for (const unit of covered)
       for (const { key } of unit.items)
         if (draft.sheets[unit.id]?.items[key]?.result === "defect") {
-          const at = photosOf(me.id, unit.id, key);
+          const at = photosOf(me.id, draft.started, unit.id, key);
           const pages = await readDraft(at);
           if (tooMuch(pages)) {
             pressed.current = false;
@@ -119,9 +136,9 @@ function Filling(props: {
     const { report, photos, pages } = toReport(
       latest.current,
       name,
-      (unit, item) => taken.get(photosOf(me.id, unit, item)) ?? [],
+      (unit, item) => taken.get(photosOf(me.id, draft.started, unit, item)) ?? [],
     );
-    const words = `${KIND[draft.kind]}, ${covered.map(nameOf).join(", ")}`;
+    const words = wordsOf(draft.kind, covered);
     const units = Object.fromEntries(covered.map(({ id, unitNumber }) => [id, unitNumber]));
     const { id } = await outbox.add(
       {
@@ -130,14 +147,16 @@ function Filling(props: {
         stop: "",
         stopName: "",
         timezone: "",
-        what: { kind: "inspection", report, words, units, photos },
+        what: { kind: "inspection", report, words, units, photos, draft: latest.current },
       },
       pages.length ? pages : undefined,
     );
     const safe = outbox.safe(id);
     // The form stays on the phone until the report is written down.
     void safe.then(() => {
-      if (keptInspection(me.id)?.started === draft.started) keepInspection(me.id, undefined);
+      // Unless the next one is under way by now.
+      const next = keptInspection(me.id, outbox.entries());
+      if (!next || next.started === draft.started) forgetInspection();
     });
     for (const at of taken.keys()) void handOver(at, safe);
     say(navigator.onLine ? "Sending" : "Saved, sends when you have signal");
@@ -151,11 +170,43 @@ function Filling(props: {
       }}
     >
       <Back to="/truck" />
-      <h1>Inspection</h1>
+      <div>
+        <h1>Inspection</h1>
+        {begun && now - draft.started > 30 * MINUTE && (
+          <small>Begun {when(draft.started, undefined, now)}</small>
+        )}
+      </div>
       {other && (
         <p className="warn box" role="alert">
           Your truck or trailers have changed since you began.
         </p>
+      )}
+      {added.length > 0 && (
+        <div className="warn box" role="alert">
+          {added.map(({ unit, known }) => (
+            <p key={unit.id}>
+              Reported since you began, {nameOf(unit)}:{" "}
+              {known.map(({ description }) => description).join(", ")}
+            </p>
+          ))}
+          <button
+            type="button"
+            className="button"
+            onClick={() =>
+              set({
+                units: draft.units.map((unit) => ({
+                  ...unit,
+                  known: [...unit.known, ...(added.find((one) => one.unit.id === unit.id)?.known ?? [])],
+                })),
+              })
+            }
+          >
+            Add to the list
+          </button>
+        </div>
+      )}
+      {unread.length > 0 && (
+        <p className="warn">Defects reported before on {unread.map(nameOf).join(", ")} aren't loaded yet.</p>
       )}
       <fieldset className="chips two" aria-label="Kind">
         {(["pre_trip", "post_trip"] as const).map((kind) => (
@@ -176,7 +227,7 @@ function Filling(props: {
                 onChange={(e) => setSheet(unit.id, (was) => ({ ...was, off: !e.target.checked }))}
               />
               <span>
-                {draft.sheets[unit.id]?.off ? "" : "✓ "}
+                {!draft.sheets[unit.id]?.off && <i aria-hidden="true">✓</i>}
                 {nameOf(unit)}
               </span>
             </label>
@@ -190,6 +241,7 @@ function Filling(props: {
         <UnitCard
           key={unit.id}
           unit={unit}
+          started={draft.started}
           sheet={draft.sheets[unit.id] ?? { items: {}, known: {} }}
           change={(how) => setSheet(unit.id, how)}
           busy={busy}
@@ -246,20 +298,22 @@ function Filling(props: {
 
 function UnitCard(props: {
   unit: Unit;
+  started: number;
   sheet: Sheet;
   change: (how: (was: Sheet) => Sheet) => void;
   busy: boolean;
   setBusy: (busy: boolean) => void;
 }) {
-  const { unit, sheet, change, busy, setBusy } = props;
-  const answer = (key: string, next: Answer) =>
-    change((was) => ({ ...was, items: { ...was.items, [key]: next } }));
-  const left = unit.items.some(({ key }) => key !== "other" && !sheet.items[key]);
+  const { unit, started, sheet, change, busy, setBusy } = props;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const left = Object.keys(restOk(unit, sheet).items).length > Object.keys(sheet.items).length;
   return (
     <section className="card list" aria-label={nameOf(unit)}>
-      <h2>{nameOf(unit)}</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        {nameOf(unit)}
+      </h2>
       {unit.known.map(({ id, description, unsafe }) => {
-        const said = sheet.known[id];
+        const there = isThere(sheet, id);
         return (
           <div key={id} className="check">
             <Choice
@@ -275,16 +329,17 @@ function UnitCard(props: {
                 [true, "Still there"],
                 [false, "Gone"],
               ]}
-              value={said?.there}
+              value={there}
               required
               set={(there) => change((was) => stillThere(unit, was, id, there))}
             />
-            {said?.there && !unsafe && (
+            {there && !unsafe && (
               <Safe
                 name={`known ${id}`}
-                value={said.safe}
+                of={description}
+                value={sheet.known[id]?.safe}
                 set={(safe) =>
-                  change((was) => ({ ...was, known: { ...was.known, [id]: { there: true, safe } } }))
+                  change((was) => ({ ...was, known: { ...was.known, [id]: { ...was.known[id], safe } } }))
                 }
               />
             )}
@@ -301,12 +356,14 @@ function UnitCard(props: {
               options={RESULTS}
               value={said?.result}
               required={required}
-              set={(result) => answer(key, { ...said, result })}
+              set={(result) => change((was) => answered(was, key, { result }))}
             />
             {said?.result === "defect" && (
               <Defect
                 unit={unit}
                 item={key}
+                label={label}
+                started={started}
                 said={said}
                 sheet={sheet}
                 change={change}
@@ -318,7 +375,15 @@ function UnitCard(props: {
         );
       })}
       {left && (
-        <button type="button" className="button" onClick={() => change((was) => restOk(unit, was))}>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            // The button goes, so the keyboard goes on from the card's top.
+            heading.current?.focus({ preventScroll: true });
+            change((was) => restOk(unit, was));
+          }}
+        >
           The rest is OK
         </button>
       )}
@@ -332,11 +397,13 @@ function Choice<T extends string | boolean>(props: {
   options: [T, string][];
   value: T | undefined;
   required?: boolean;
+  /** Its name, where the label alone is the same as others'. */
+  says?: string;
   set: (value: T) => void;
 }) {
-  const { label, name, options, value, required = false, set } = props;
+  const { label, name, options, value, required = false, says, set } = props;
   return (
-    <fieldset className="choice">
+    <fieldset className="choice" aria-label={says}>
       <legend>{label}</legend>
       <div className="chips">
         {options.map(([one, words]) => (
@@ -356,11 +423,13 @@ function Choice<T extends string | boolean>(props: {
   );
 }
 
-function Safe({ name, value, set }: { name: string; value?: boolean; set: (safe: boolean) => void }) {
+function Safe(props: { name: string; of: string; value?: boolean; set: (safe: boolean) => void }) {
+  const { name, of, value, set } = props;
   return (
     <>
       <Choice
         label="Safe to drive?"
+        says={`Safe to drive? ${of}`}
         name={`safe ${name}`}
         options={[
           [true, "Yes"],
@@ -378,24 +447,22 @@ function Safe({ name, value, set }: { name: string; value?: boolean; set: (safe:
 function Defect(props: {
   unit: Unit;
   item: string;
+  label: string;
+  started: number;
   said: Answer;
   sheet: Sheet;
   change: (how: (was: Sheet) => Sheet) => void;
   busy: boolean;
   setBusy: (busy: boolean) => void;
 }) {
-  const { unit, item, said, sheet, change, busy, setBusy } = props;
+  const { unit, item, label, started, said, sheet, change, busy, setBusy } = props;
   const me = useMe();
-  const at = photosOf(me.id, unit.id, item);
+  const at = photosOf(me.id, started, unit.id, item);
   const pages = useDraft(at);
   useEffect(() => {
     void readDraft(at);
   }, [at]);
-  const answer = (part: Partial<Answer>) =>
-    change((was) => ({
-      ...was,
-      items: { ...was.items, [item]: { ...(was.items[item] ?? { result: "defect" }), ...part } },
-    }));
+  const answer = (part: Partial<Answer>) => change((was) => answered(was, item, part));
   // One defect stands under one item.
   const taken = new Set(Object.entries(sheet.items).map(([key, { same }]) => key !== item && same));
   const known = unit.known.filter(({ id }) => !taken.has(id));
@@ -410,10 +477,7 @@ function Defect(props: {
                 type="radio"
                 name={`same ${unit.id} ${item}`}
                 checked={said.same === one?.id}
-                onChange={() => {
-                  if (one) change((was) => stillThere(unit, was, one.id, true));
-                  answer({ same: one?.id });
-                }}
+                onChange={() => answer({ same: one?.id })}
               />
               <span>{one?.description ?? "A new one"}</span>
             </label>
@@ -427,12 +491,13 @@ function Defect(props: {
             <textarea
               rows={2}
               required
+              aria-label={`What's wrong, ${label}`}
               maxLength={1000}
               value={said.words ?? ""}
               onChange={(e) => answer({ words: e.target.value.trimStart() })}
             />
           </label>
-          <Safe name={`${unit.id} ${item}`} value={said.safe} set={(safe) => answer({ safe })} />
+          <Safe name={`${unit.id} ${item}`} of={label} value={said.safe} set={(safe) => answer({ safe })} />
         </>
       )}
       {can(me, "documents.create") && pages && (

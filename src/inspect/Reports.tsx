@@ -29,7 +29,7 @@ export function useDuties() {
     toSign: can(me, "me.reviewInspection") ? toSign(form, me.driverProfileId, entries) : [],
     // Until it is known what was signed, nothing is asked for.
     ask: may && reports ? asked(form, [...reports, ...waiting], truck, now) : undefined,
-    begun: may && keptInspection(me.id, now) !== undefined,
+    begun: may && keptInspection(me.id, entries, now) !== undefined,
   };
 }
 
@@ -135,7 +135,7 @@ export function ReportPage() {
   const report = held?.report ?? live;
   useTitle("Inspection");
   if (!report) {
-    if (!form && !error) return <p className="dim">Loading…</p>;
+    if ((!form && !error) || (!reports && !noList)) return <p className="dim">Loading…</p>;
     return (
       <Plain title="Can't open this inspection">
         <p>{(error ?? noList)?.message ?? "It is no longer about your truck or trailer."}</p>
@@ -249,7 +249,13 @@ function Sign(props: { report: Report; statement: string; hold: () => void; read
         e.preventDefault();
         if (pressed) return;
         setPressed(true);
-        const now = Date.now();
+        // A phone whose clock is slow has still seen the repairs that are on screen.
+        const seen = Math.max(
+          ...report.units.flatMap(({ defects }) =>
+            defects.map(({ certification }) => (certification ? Date.parse(certification.at) : 0)),
+          ),
+        );
+        const now = Math.max(Date.now(), seen);
         void outbox
           .add({
             trip: "",
@@ -263,7 +269,7 @@ function Sign(props: { report: Report; statement: string; hold: () => void; read
               words: report.units.map(nameOf).join(", "),
               signedName: name.trim(),
               reviewedAt: new Date(now).toISOString(),
-              readAt: new Date(Math.min(readAt, now)).toISOString(),
+              readAt: new Date(Math.max(Math.min(readAt, now), seen)).toISOString(),
             },
           })
           .then(() => {

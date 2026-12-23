@@ -1,6 +1,6 @@
 import type { Body } from "@olliefms/sdk";
 import { store } from "./db.js";
-import type { PhotosOf, Submission } from "./inspect/model.js";
+import type { Draft, PhotosOf, Submission } from "./inspect/model.js";
 import { withoutTrailer } from "./inspect/send.js";
 
 // What the driver entered and the server doesn't have yet. An entry is written to the browser's database
@@ -51,13 +51,14 @@ export type What =
     }
   /** The driver has seen a defect somebody reported. */
   | { kind: "seen"; defect: string; words: string }
-  /** A signed inspection report. `units` are the numbers of its trailers by id. */
+  /** A signed inspection report. `units` are the numbers of its trailers by id, `draft` what it was made from. */
   | {
       kind: "inspection";
       report: Submission;
       words: string;
       units: Record<string, string>;
       photos: PhotosOf[];
+      draft: Draft;
     }
   /** What is left of it once the server has it: photos, by the defect they show. */
   | { kind: "defectPhotos"; words: string; photos: { defect: string; from: number; count: number }[] }

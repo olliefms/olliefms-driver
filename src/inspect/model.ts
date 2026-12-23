@@ -29,12 +29,14 @@ export interface Answer {
   same?: string;
   words?: string;
   safe?: boolean;
+  /** Marked by the app, from what the driver said of that defect. */
+  byItself?: true;
 }
 export interface Sheet {
   /** Not on this report. */
   off?: boolean;
   items: Record<string, Answer>;
-  known: Record<string, { there: boolean; safe?: boolean }>;
+  known: Record<string, { there?: boolean; safe?: boolean }>;
 }
 /** An inspection under way. The list and the words to sign stay what they were when it began. */
 export interface Draft {
@@ -50,6 +52,7 @@ export interface Draft {
 /** Photos of one defect: whose, where it stands among that unit's defects, and which of the entry's pages. */
 export interface PhotosOf {
   unit: string;
+  item: string;
   at: number;
   from: number;
   count: number;
@@ -57,6 +60,11 @@ export interface PhotosOf {
 
 export const nameOf = ({ kind, unitNumber }: Pick<Unit, "kind" | "unitNumber">): string =>
   `${kind === "truck" ? "Truck" : "Trailer"} ${unitNumber}`;
+
+const knownOn = (form: Form, unit: string): Unit["known"] =>
+  (form.units.find(({ id }) => id === unit)?.openDefects ?? []).map(
+    ({ id, category, description, unsafe }) => ({ id, category, description, unsafe }),
+  );
 
 export function begin(form: Form, equipment: Truck, kind: Kind, now = Date.now()): Draft | undefined {
   const { truck, trailers } = equipment;
@@ -66,9 +74,7 @@ export function begin(form: Form, equipment: Truck, kind: Kind, now = Date.now()
     id,
     unitNumber,
     items: form.items[kind].map(({ key, label, category, required }) => ({ key, label, category, required })),
-    known: (form.units.find((one) => one.id === id)?.openDefects ?? []).map(
-      ({ id, category, description, unsafe }) => ({ id, category, description, unsafe }),
-    ),
+    known: knownOn(form, id),
   });
   const units = [
     unit("truck", truck.id, truck.unitNumber),
@@ -100,14 +106,33 @@ export const isOther = (draft: Draft, { truck, trailers }: Truck): boolean =>
       .sort()
       .join();
 
-/** Every item not answered yet is OK. "Anything else" is no item to look at. */
-export const restOk = ({ items }: Unit, sheet: Sheet): Sheet => ({
-  ...sheet,
-  items: {
-    ...Object.fromEntries(items.flatMap(({ key }) => (key === "other" ? [] : [[key, { result: "ok" }]]))),
-    ...sheet.items,
-  },
-});
+/** The items found to be this defect, reported before. */
+const partsOf = (sheet: Sheet, id: string): string[] =>
+  Object.entries(sheet.items).flatMap(([key, { result, same }]) =>
+    result === "defect" && same === id ? [key] : [],
+  );
+/** What the driver said of a defect reported before, on its own row or by naming it under an item. */
+export const isThere = (sheet: Sheet, id: string): boolean | undefined =>
+  partsOf(sheet, id).length ? true : sheet.known[id]?.there;
+
+/**
+ * Every item not answered yet is OK. "Anything else" is no item to look at, and where a defect is still there the
+ * driver has to say which part it is.
+ */
+export function restOk({ items, known }: Unit, sheet: Sheet): Sheet {
+  const open = new Set(
+    known
+      .filter(({ id }) => isThere(sheet, id) && !partsOf(sheet, id).length)
+      .map(({ category }) => category),
+  );
+  const rest = items.filter(
+    ({ key, category }) => key !== "other" && !open.has(category) && !sheet.items[key],
+  );
+  return {
+    ...sheet,
+    items: { ...sheet.items, ...Object.fromEntries(rest.map(({ key }) => [key, { result: "ok" }])) },
+  };
+}
 
 /** Says whether a defect reported before is still there, and marks its part where that can only be one. */
 export function stillThere({ items, known }: Unit, sheet: Sheet, id: string, there: boolean): Sheet {
@@ -115,14 +140,44 @@ export function stillThere({ items, known }: Unit, sheet: Sheet, id: string, the
   if (there) {
     const parts = items.filter(({ category }) => category === known.find((one) => one.id === id)?.category);
     const [only] = parts;
-    if (parts.length === 1 && only && !answers[only.key]) answers[only.key] = { result: "defect", same: id };
+    if (parts.length === 1 && only && !answers[only.key] && !partsOf(sheet, id).length)
+      answers[only.key] = { result: "defect", same: id, byItself: true };
   } else
-    for (const [key, { same }] of Object.entries(answers))
-      if (same === id) answers[key] = { result: "defect" };
+    for (const key of partsOf(sheet, id)) {
+      const { byItself, same: _, ...said } = answers[key] as Answer;
+      if (byItself) delete answers[key];
+      else answers[key] = said;
+    }
   return { ...sheet, items: answers, known: { ...sheet.known, [id]: { ...sheet.known[id], there } } };
 }
 
-export const MOST_NOTES = 1_500;
+/** The driver's own answer for an item. */
+export function answered(sheet: Sheet, item: string, part: Partial<Answer>): Sheet {
+  const { byItself: _, ...was } = sheet.items[item] ?? { result: "defect" as const };
+  const said: Answer = { ...was, ...part };
+  if (said.result !== "defect") delete said.same;
+  return { ...sheet, items: { ...sheet.items, [item]: said } };
+}
+
+/** Defects reported on these units that the driver hasn't been shown. */
+export const newlyKnown = (draft: Draft, form: Form): { unit: Unit; known: Unit["known"] }[] =>
+  draft.units.flatMap((unit) => {
+    const known = knownOn(form, unit.id).filter(({ id }) => !unit.known.some((one) => one.id === id));
+    return known.length ? [{ unit, known }] : [];
+  });
+
+export const MOST_NOTES = 1_000;
+/** Never through the middle of a character, which the server would refuse. */
+const cut = (words: string, most: number) => words.slice(0, most).replace(/[\uD800-\uDBFF]$/, "");
+const GONE = "Not there any more. ";
+export const wordsOf = (kind: Kind, units: Pick<Unit, "kind" | "unitNumber">[]): string =>
+  `${KIND[kind]}, ${units.map(nameOf).join(", ")}`;
+/** The notes without what they say of one trailer. */
+export const notesWithout = (notes: string, unitNumber: string): string =>
+  notes
+    .split("\n")
+    .filter((line) => !line.startsWith(`${GONE}Trailer ${unitNumber}: `))
+    .join("\n");
 
 /**
  * What is sent. `pages` holds the photos by unit and item. A defect that is gone is named in the notes: only the
@@ -149,7 +204,7 @@ export function toReport(
       if (answer.result !== "defect") continue;
       const own = pages(unit.id, key);
       if (own.length) {
-        photos.push({ unit: unit.id, at: defects.length, from: all.length, count: own.length });
+        photos.push({ unit: unit.id, item: key, at: defects.length, from: all.length, count: own.length });
         all.push(...own);
       }
       const words = answer.words?.trim();
@@ -160,8 +215,8 @@ export function toReport(
       );
     }
     for (const { id, description } of unit.known) {
-      const there = sheet.known[id]?.there;
-      if (there === false) gone.push(`${nameOf(unit)}: ${description}`);
+      const there = isThere(sheet, id);
+      if (there === false) gone.push(cut(`${GONE}${nameOf(unit)}: ${description.replace(/\s+/g, " ")}`, 160));
       if (there && !defects.some((one) => "defectId" in one && one.defectId === id))
         defects.push({ defectId: id, ...worse(id) });
     }
@@ -174,10 +229,7 @@ export function toReport(
     ...(truck ? { truck: sheetOf(truck) } : {}),
     ...(trailers.length ? { trailers: trailers.map((one) => ({ trailerId: one.id, ...sheetOf(one) })) } : {}),
   };
-  const notes = [draft.notes.trim(), ...gone.map((one) => `Not there any more. ${one}`)]
-    .filter(Boolean)
-    .join("\n")
-    .slice(0, 2_000);
+  const notes = cut([draft.notes.trim(), ...gone].filter(Boolean).join("\n"), 2_000);
   return {
     report: {
       submissionId: crypto.randomUUID(),
@@ -196,16 +248,20 @@ export function toReport(
 }
 
 /** Whether this driver wrote or signed it, and no repair has been certified since: they know what it says. */
-function isKnown({ signature, units }: Report, driver: string | null): boolean {
+function isKnown({ signature, units }: Report, driver: string | null, theirs: Set<string>): boolean {
   return units
-    .filter(({ awaitsReview }) => awaitsReview)
+    .filter(({ unitId, awaitsReview }) => awaitsReview && theirs.has(unitId))
     .every(({ defects, reviews }) => {
-      const last = reviews.filter(({ driverId }) => driverId === driver).at(-1)?.at;
-      const knew = last ?? (signature.driverId === driver ? signature.at : undefined);
+      const last = reviews.filter(({ driverId }) => driverId === driver).at(-1);
+      const knew = last?.at ?? (signature.driverId === driver ? signature.at : undefined);
       return (
         !!knew &&
         defects.every(
-          ({ certification }) => !certification || Date.parse(certification.at) <= Date.parse(knew),
+          ({ defectId, certification }) =>
+            !certification ||
+            // They may have signed after a repair that their phone hadn't heard of.
+            (!last?.uncertifiedDefectIds.includes(defectId) &&
+              Date.parse(certification.at) <= Date.parse(knew)),
         )
       );
     });
@@ -217,7 +273,8 @@ function isKnown({ signature, units }: Report, driver: string | null): boolean {
  */
 export function toSign(form: Form | undefined, driver: string | null, entries: Entry[]): Report[] {
   const signed = new Set(entries.map(({ what }) => what.kind === "review" && what.inspection));
-  return (form?.toReview ?? []).filter((one) => !signed.has(one.id) && !isKnown(one, driver));
+  const theirs = new Set(form?.units.map(({ id }) => id));
+  return (form?.toReview ?? []).filter((one) => !signed.has(one.id) && !isKnown(one, driver, theirs));
 }
 
 const SHIFT = 16 * HOUR;

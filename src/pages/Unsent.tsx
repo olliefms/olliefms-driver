@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useApp, useEntries, useMe, useOnline, useTitle } from "../context.js";
+import { keepInspection, keptInspection, photosOf } from "../inspect/draft.js";
 import { withoutTrailer } from "../inspect/send.js";
 import { byItself, type Entry, outbox } from "../outbox.js";
 import { readDraft, setDraft } from "../scan/draft.js";
@@ -102,6 +103,26 @@ function Waiting({ entry, online }: { entry: Entry; online: boolean }) {
     }
     setBusy(false);
   };
+  /** A signed report goes back to being filled in, photos and all, and is signed again. */
+  const reopen = async () => {
+    if (what.kind !== "inspection") return;
+    setBusy(true);
+    const { draft, photos } = what;
+    const pages = photos.length ? await outbox.pages(id).catch(() => undefined) : [];
+    if (keptInspection(me.id, outbox.entries())) setStopped("Finish the inspection you began first.");
+    else if (!pages) setStopped("The photos can't be read now.");
+    else {
+      for (const { unit, item, from, count } of photos)
+        await setDraft(photosOf(me.id, draft.started, unit, item), () => pages.slice(from, from + count));
+      const why = await withdraw(client, entry);
+      if (!why) {
+        keepInspection(me.id, draft);
+        return go("/truck/inspect");
+      }
+      setStopped(why);
+    }
+    setBusy(false);
+  };
   return (
     <div className="entry">
       <b>{entryWords(entry)}</b>
@@ -131,6 +152,11 @@ function Waiting({ entry, online }: { entry: Entry; online: boolean }) {
               onClick={() => void outbox.retry(id, true)}
             >
               Send without {what.units[entry.without]}
+            </button>
+          )}
+          {problem && what.kind === "inspection" && (
+            <button type="button" className="button" disabled={busy} onClick={() => void reopen()}>
+              Change
             </button>
           )}
           {what.kind === "hook" && (

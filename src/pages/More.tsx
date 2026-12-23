@@ -93,7 +93,8 @@ function SignOut() {
     void readDraft(me);
   }, [me]);
   // Photos taken and not sent are one more, and so is an inspection begun.
-  const waiting = useEntries().length + (draft?.length ? 1 : 0) + (keptInspection(me) ? 1 : 0);
+  const entries = useEntries();
+  const waiting = entries.length + (draft?.length ? 1 : 0) + (keptInspection(me, entries) ? 1 : 0);
   const [asks, setAsks] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unreached, setUnreached] = useState(false);

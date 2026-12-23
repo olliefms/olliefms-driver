@@ -1,6 +1,6 @@
 import { OllieApiError, type OllieClient } from "@olliefms/sdk";
 import type { Entry, Outcome, Pages, What } from "../outbox.js";
-import type { PhotosOf, Report, Submission } from "./model.js";
+import { notesWithout, type PhotosOf, type Report, type Submission, wordsOf } from "./model.js";
 
 type OfInspection = Extract<What, { kind: "inspection" | "review" | "defectPhotos" }>;
 export const isOfInspection = (what: What): what is OfInspection =>
@@ -77,12 +77,18 @@ export function withoutTrailer(
   what: Extract<What, { kind: "inspection" }>,
   trailer: string,
 ): typeof what | undefined {
-  const { trailers = [], ...report } = what.report;
+  const { trailers = [], notes = "", ...report } = what.report;
   const left = trailers.filter(({ trailerId }) => trailerId !== trailer);
   if (!report.truck && !left.length) return undefined;
+  const number = (id: string) => what.units[id] ?? "";
+  const said = notesWithout(notes, number(trailer));
   return {
     ...what,
-    report: { ...report, ...(left.length ? { trailers: left } : {}) },
+    words: wordsOf(report.kind, [
+      ...(report.truck ? [{ kind: "truck" as const, unitNumber: number(report.truckId) }] : []),
+      ...left.map(({ trailerId }) => ({ kind: "trailer" as const, unitNumber: number(trailerId) })),
+    ]),
+    report: { ...report, ...(said ? { notes: said } : {}), ...(left.length ? { trailers: left } : {}) },
     photos: what.photos.filter(({ unit }) => unit !== trailer),
   };
 }

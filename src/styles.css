@@ -607,6 +607,10 @@ textarea {
 .choice .chips span {
   font-size: 0.9375rem;
 }
+.chips i {
+  margin-right: 6px;
+  font-style: normal;
+}
 .check + .button {
   margin: 8px 0;
 }

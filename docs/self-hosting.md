@@ -152,11 +152,12 @@ Send drivers the app's address. It takes them through three steps:
   what is wrong with photos, and signs with their typed name. The company chooses its own extra items and
   whether the app asks for a pre-trip and a post-trip report every day, on the server
   (its docs/operations/inspection-reports.md). Nothing is blocked when one is missing. The app asks for a pre-trip
-  report when none was signed in the last 16 hours, and for a post-trip report from 8 hours after it. Before driving, the
+  report at the start of a shift, for a post-trip report from 8 hours after the pre-trip, and for the next pre-trip
+  from 8 hours after the post-trip. It goes by what this driver signed on this truck, so both drivers of a team are asked. Before driving, the
   driver reads and signs the last report that lists a defect, and again when a repair on it has been signed off.
   A report signed without signal counts from when it was signed, for up to 30 days; one begun and not signed is
-  dropped after 12 hours. If the server refuses a trailer that was never hooked, the driver can send the report
-  without it. A defect marked "Gone" stays open until the office closes it, and is named in the report's notes. The last 25
+  dropped 12 hours after its last answer. If the server refuses a trailer that was never hooked, the driver can send the report
+  without it. Any other refused report can be changed and signed again. A defect marked "Gone" stays open until the office closes it, and is named in the report's notes. The last 25
   reports the driver signed open without signal; their photos and the PDF need a connection.
 - **Permit book.** The app keeps every page of it on the phone, so it opens without
   signal at a roadside inspection. That can include the driver's own papers. The pages
