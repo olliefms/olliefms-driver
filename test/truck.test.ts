@@ -1,5 +1,5 @@
 import { OllieApiError, type OllieClient } from "@olliefms/sdk";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { pageOfNotice } from "../src/notices/model.js";
 import { createOutbox, type Entry, type Outcome, type What } from "../src/outbox.js";
@@ -212,8 +212,12 @@ it("says which of the trip's trailers isn't hooked, and which is there instead",
     missing(withWaiting(truckOf(), entries), plan(trailers, more), entries);
   expect(lacks(["a"])).toBeUndefined();
   expect(lacks([])).toBeUndefined();
-  expect(lacks(["b"])).toEqual({ on: [{ id: "b", unit: "B" }], off: [{ id: "a", unit: "53A" }] });
-  expect(lacks(["a", "b"])).toEqual({ on: [{ id: "b", unit: "B" }], off: [] });
+  expect(lacks(["b"])).toEqual({
+    on: [{ id: "b", unit: "B" }],
+    off: [{ id: "a", unit: "53A" }],
+    order: ["b"],
+  });
+  expect(lacks(["a", "b"])).toMatchObject({ on: [{ id: "b" }], off: [], order: ["a", "b"] });
   expect(lacks(["b"], [], { status: "assigned" })).toBeUndefined();
   expect(lacks(["b"], [], { truck: { id: "other" } })).toBeUndefined();
   // Dropped by the driver a moment ago: the trip still lists it.
@@ -230,6 +234,7 @@ it("hooks the trip's trailers and drops the other in one request", async () => {
       { id: "c", unit: "C" },
     ],
     off: [{ id: "a", unit: "53A" }],
+    order: ["b", "c"],
     facility: "yard",
   };
   expect(withWaiting(truckOf(), [entry(swap)]).trailers.map(({ id }) => id)).toEqual(["b", "c"]);
@@ -242,4 +247,39 @@ it("hooks the trip's trailers and drops the other in one request", async () => {
   const there = office(truckOf([trailer("b", "B"), trailer("c", "C")]));
   expect(await send(there.client, entry(swap))).toBe("done");
   expect(there.hookTrailers).not.toHaveBeenCalled();
+});
+
+it("keeps the trip's order, front to back", async () => {
+  const swap: What = {
+    kind: "swap",
+    truck: "t",
+    on: [{ id: "a", unit: "A" }],
+    off: [],
+    order: ["a", "b"],
+    facility: null,
+  };
+  const { client, hookTrailers } = office(truckOf([trailer("own", "X"), trailer("b", "B")]));
+  await send(client, entry(swap));
+  expect(hookTrailers).toHaveBeenCalledWith(
+    { trailers: ["a", "b", "own"].map((trailerId) => ({ trailerId })) },
+    { idempotencyKey: "k" },
+  );
+});
+
+it("shows the trip with what was dropped, though the trip can't be read again yet", async () => {
+  const queries = new QueryClient();
+  let now = truckOf();
+  await queries.prefetchQuery({ queryKey: ["truck", "equipment"], queryFn: async () => now });
+  const stop = new QueryObserver(queries, {
+    queryKey: ["truck", "equipment"],
+    queryFn: async () => now,
+  }).subscribe(() => {});
+  queries.setQueryData(["trips", "open"], [plan(["a"])]);
+  const hookTrailers = async () => {
+    now = truckOf([]);
+  };
+  const client = { me: { equipment: async () => now, hookTrailers } } as unknown as OllieClient;
+  expect(await sendEntry(client, queries, entry(drop("53A", "a")))).toBe("done");
+  expect(queries.getQueryData(["trips", "open"])).toMatchObject([{ trailers: [] }]);
+  stop();
 });

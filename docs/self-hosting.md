@@ -146,7 +146,7 @@ Send drivers the app's address. It takes them through three steps:
   with photos, confirm the ones already open, and open the permit book. A defect
   reported as not safe to drive takes the truck or trailer out of service at once.
   The app says when the trip calls for a trailer
-  that isn't hooked, and hooks it in place of another one. Whatever the driver hooks or drops becomes the trip's
+  that isn't hooked, and can hook it in place of another one. Whatever the driver hooks or drops becomes the trip's
   trailers as well. Hooking one that isn't on record adds it for the office to check. A driver nobody
   has seated in a truck sees none of this: the dispatch of a trip doesn't seat them.
   Without signal these wait on the phone too, but count from when they are sent.

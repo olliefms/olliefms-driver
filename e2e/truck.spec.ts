@@ -165,7 +165,14 @@ test("the trip's trailer is named until it is hooked, also in place of another",
   await expect(page.getByText(`Trailer R1-${world.tag}`)).toBeVisible();
   await context.setOffline(true);
   await page.getByRole("link", { name: /For this trip/ }).click();
-  await page.getByRole("button", { name: `Hook R2-${world.tag}, drop R1-${world.tag}` }).click();
+  const swap = page.getByRole("button", { name: `Hook R2-${world.tag}, drop R1-${world.tag}` });
+  await expect(swap).toBeEnabled();
+  const box = await swap.boundingBox();
+  if (!box) throw new Error("no button");
+  // Twice, where the next page has its Drop button.
+  await page.mouse.click(box.x + box.width - 30, box.y + 6);
+  await page.waitForTimeout(200);
+  await page.mouse.click(box.x + box.width - 30, box.y + 6);
   await expect(page.getByRole("button", { name: `Drop R2-${world.tag}` })).toBeVisible();
   await expect(page.getByText("For this trip")).toBeHidden();
   await context.setOffline(false);

@@ -22,8 +22,8 @@ export function TruckPage() {
   const { current } = useTrips();
   const lacks = useMissing();
   const heading = useRef<HTMLHeadingElement>(null);
-  // The row under the thumb is another trailer's the moment one is dropped.
-  const [resting, setResting] = useState(false);
+  // The row under the thumb is another trailer's the moment one is dropped, and was another page's before this one.
+  const [resting, setResting] = useState(true);
   useEffect(() => {
     if (!resting) return;
     const timer = setTimeout(() => setResting(false), 1_000);
@@ -74,20 +74,34 @@ export function TruckPage() {
               <b>Trailer {unitNumber}</b>
               {type && <small>{TRAILER[type] ?? type}</small>}
             </span>
-            {mayHook && (
-              <button
-                type="button"
-                className="button"
-                aria-label={`Drop ${unitNumber}`}
-                disabled={resting}
-                onClick={() => {
-                  setResting(true);
-                  gone();
-                  void drop({ truck: truck.id, unit: unitNumber, type, trailer: id, named, facility: here });
-                }}
-              >
+            {mayHook && lacks?.off.some((one) => one.id === id) ? (
+              // Dropped by itself, it would take what the trip calls for with it.
+              <Link className="button" aria-label={`Drop ${unitNumber}`} to="/truck/hook">
                 Drop
-              </button>
+              </Link>
+            ) : (
+              mayHook && (
+                <button
+                  type="button"
+                  className="button"
+                  aria-label={`Drop ${unitNumber}`}
+                  disabled={resting}
+                  onClick={() => {
+                    setResting(true);
+                    gone();
+                    void drop({
+                      truck: truck.id,
+                      unit: unitNumber,
+                      type,
+                      trailer: id,
+                      named,
+                      facility: here,
+                    });
+                  }}
+                >
+                  Drop
+                </button>
+              )
             )}
           </div>
         ))}

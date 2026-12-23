@@ -6,9 +6,10 @@ import type { Entry, Outcome, Pages, Paper } from "./outbox.js";
 import { plain } from "./problem.js";
 import { refused } from "./save.js";
 import { DAY, MINUTE, when } from "./time.js";
-import type { Trip } from "./trips/model.js";
+import { isUnderWay, type Trip } from "./trips/model.js";
 import type { Item } from "./trips/news.js";
 import type { Tip } from "./trips/tips.js";
+import type { Equipment } from "./truck/model.js";
 import { isOfTruck, sendOfTruck } from "./truck/send.js";
 
 /** The server remembers a request's key for a day. */
@@ -42,6 +43,16 @@ function showHours(queries: QueryClient, entered: Result<"hos.hours.create">) {
       unusable: null,
     },
     { updatedAt: Date.parse(asOf) },
+  );
+}
+
+/** The server gives the trip under way whatever the driver hooks or drops. The trip itself may not be read soon. */
+function showPulled(queries: QueryClient, before: Equipment | undefined, now: Equipment | undefined) {
+  const ids = (one: Equipment | undefined) => one?.trailers.map(({ id }) => id).join();
+  if (!now?.truck || ids(before) === ids(now)) return;
+  const trailers = now.trailers.map(({ id, unitNumber }) => ({ id, unitNumber }));
+  queries.setQueryData<Trip[]>(["trips", "open"], (was) =>
+    was?.map((one) => (isUnderWay(one) && one.truck?.id === now.truck?.id ? { ...one, trailers } : one)),
   );
 }
 
@@ -199,9 +210,12 @@ export async function sendEntry(
     if (isOfTruck(what)) {
       const forgotten = !!entry.tried && Date.now() - entry.at > REMEMBERED;
       const outcome = await sendOfTruck(client, entry, what, forgotten, pages);
-      // Waited for: until they are read again, the page only knows of it from this entry. The trip under way has
-      // the same trailers.
-      await Promise.all(["trips", "truck"].map((key) => queries.invalidateQueries({ queryKey: [key] })));
+      // Waited for: until they are read again, the page only knows of it from this entry.
+      const pulled = () => queries.getQueryData<Equipment>(["truck", "equipment"]);
+      const before = pulled();
+      await queries.invalidateQueries({ queryKey: ["truck"] });
+      showPulled(queries, before, pulled());
+      await queries.invalidateQueries({ queryKey: ["trips"] });
       return outcome;
     }
     if (what.kind === "tip") {

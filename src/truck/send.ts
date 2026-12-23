@@ -1,6 +1,6 @@
 import { OllieApiError, type OllieClient } from "@olliefms/sdk";
 import type { Entry, Outcome, Pages, What } from "../outbox.js";
-import { MOST, sameUnit, without } from "./model.js";
+import { inPlace, MOST, sameUnit, without } from "./model.js";
 
 type OfTruck = Extract<What, { kind: "hook" | "drop" | "swap" | "defect" | "seen" }>;
 export const isOfTruck = (what: What): what is OfTruck =>
@@ -60,14 +60,18 @@ export async function sendOfTruck(
   const there = trailers.map(({ id }) => ({ trailerId: id }));
   if (what.kind === "swap") {
     // In one request: with only one of them hooked, or the other dropped first, the trip would lose the rest.
-    const { on, off, facility } = what;
+    const { on, off, order, facility } = what;
     const left = there.filter(({ trailerId }) => !off.some(({ id }) => id === trailerId));
     const add = on.filter(({ id }) => !left.some(({ trailerId }) => trailerId === id));
     const dropped = left.length < there.length;
     if (!add.length && !dropped) return "done";
     await client.me.hookTrailers(
       {
-        trailers: [...left, ...add.map(({ id }) => ({ trailerId: id }))],
+        trailers: inPlace(
+          [...left, ...add.map(({ id }) => ({ trailerId: id }))],
+          order,
+          ({ trailerId }) => trailerId,
+        ),
         ...(facility && dropped ? { dropFacilityId: facility } : {}),
       },
       { idempotencyKey },

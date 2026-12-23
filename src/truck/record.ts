@@ -17,7 +17,6 @@ export async function undo({ id, what }: Entry) {
     const trailer = "trailerId" in named ? named.trailerId : null;
     await add({ kind: "drop", truck, unit, type, trailer, named, facility: null });
   }
-  if (what.kind === "swap") await add({ ...what, on: what.off, off: what.on, facility: null });
   if (what.kind === "drop") {
     const { truck, unit, type, named } = what;
     await add({ kind: "hook", truck, unit, type, trailer: named });
@@ -29,14 +28,16 @@ export async function hook(what: Of<"hook">) {
   say(`Hooked ${what.unit}`, () => void undo(entry));
 }
 
+/** No undo: the server gave the trip what is on the truck, and what it had called for is gone. */
 export async function swap(what: Of<"swap">) {
-  const entry = await add({ kind: "swap", ...what });
-  say(swapWords(what), () => void undo(entry));
+  await add({ kind: "swap", ...what });
+  say(swapWords(what, "Hooked", "dropped"));
 }
-export const swapWords = ({ on, off }: Pick<Of<"swap">, "on" | "off">): string =>
-  [on.length && `Hooked ${unitsOf(on)}`, off.length && `${on.length ? "d" : "D"}ropped ${unitsOf(off)}`]
-    .filter(Boolean)
-    .join(", ");
+export const swapWords = (
+  { on, off }: Pick<Of<"swap">, "on" | "off">,
+  hook = "Hook",
+  drop = "drop",
+): string => `${hook} ${unitsOf(on)}${off.length ? `, ${drop} ${unitsOf(off)}` : ""}`;
 
 export async function drop(what: Of<"drop">) {
   const entry = await add({ kind: "drop", ...what });

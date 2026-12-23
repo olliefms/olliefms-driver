@@ -11,7 +11,7 @@ import { useUnsaved } from "../ui/unsaved.js";
 import { MOST, sameUnit, TRAILER, unitsOf } from "./model.js";
 import { NoTruck } from "./NoTruck.js";
 import { useMissing, useTruck } from "./queries.js";
-import { hook, swap, undo } from "./record.js";
+import { drop, hook, swap, swapWords, undo } from "./record.js";
 
 type Whose = "fleet" | "carrier" | "customer" | "other";
 const WHOSE: [Whose, string][] = [
@@ -62,10 +62,13 @@ export function HookPage() {
     go("/truck");
   };
   const stop = current && currentStop(current);
-  const pull = (on: Known[], off: Known[]) => {
+  const here = stop?.actualArrival ? (stop.facility?.id ?? null) : null;
+  const pull = (off: Known[]) => {
+    if (!lacks) return;
     setReady(false);
-    const facility = stop?.actualArrival ? (stop.facility?.id ?? null) : null;
-    void swap({ truck: truck.id, on, off, facility }).then(() => go("/truck"));
+    void swap({ truck: truck.id, on: lacks.on, off, order: lacks.order, facility: here }).then(() =>
+      go("/truck"),
+    );
   };
   return (
     <form
@@ -97,19 +100,45 @@ export function HookPage() {
       {lacks && !before && (
         <section className="card" aria-label="For this trip">
           <small className="dim">For this trip</small>
-          <button
-            type="button"
-            className="button go big"
-            disabled={!ready}
-            onClick={() => pull(lacks.on, lacks.off)}
-          >
-            Hook {unitsOf(lacks.on)}
-            {lacks.off.length > 0 && `, drop ${unitsOf(lacks.off)}`}
-          </button>
-          {lacks.off.length > 0 && trailers.length + lacks.on.length <= MOST && (
-            <button type="button" className="button" disabled={!ready} onClick={() => pull(lacks.on, [])}>
-              Hook {unitsOf(lacks.on)}, keep {unitsOf(lacks.off)}
+          {lacks.off.length === 0 ? (
+            <button type="button" className="button go big" disabled={!ready} onClick={() => pull([])}>
+              Hook {unitsOf(lacks.on)}
             </button>
+          ) : (
+            // The trip may be wrong, and the trailer on the truck right: none of these goes before the others.
+            <>
+              <button type="button" className="button" disabled={!ready} onClick={() => pull(lacks.off)}>
+                {swapWords(lacks)}
+              </button>
+              {trailers.length + lacks.on.length <= MOST && (
+                <button type="button" className="button" disabled={!ready} onClick={() => pull([])}>
+                  Hook {unitsOf(lacks.on)}, keep {unitsOf(lacks.off)}
+                </button>
+              )}
+              {lacks.off.map(({ id, unit }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="button"
+                  disabled={!ready}
+                  onClick={() => {
+                    setReady(false);
+                    const one = trailers.find((one) => one.id === id);
+                    if (one)
+                      void drop({
+                        truck: truck.id,
+                        unit,
+                        type: one.type,
+                        trailer: id,
+                        named: one.named,
+                        facility: here,
+                      }).then(() => go("/truck"));
+                  }}
+                >
+                  Only drop {unit}
+                </button>
+              ))}
+            </>
           )}
         </section>
       )}

@@ -15,6 +15,12 @@ export type Trailer = Pick<Hooked, "unitNumber" | "outOfService" | "outOfService
 };
 export type Truck = Omit<Equipment, "trailers"> & { trailers: Trailer[] };
 
+/** The trailers as the trip has them, front to back, and any others behind. */
+export function inPlace<T>(trailers: T[], order: string[], idOf: (one: T) => string | null): T[] {
+  const place = (one: T) => order.indexOf(idOf(one) ?? "") + 1 || order.length + 1;
+  return [...trailers].sort((a, b) => place(a) - place(b));
+}
+
 /** The most the server takes behind one truck. */
 export const MOST = 3;
 
@@ -65,7 +71,7 @@ export function withWaiting(equipment: Equipment, entries: Entry[]): Truck {
     if (what.kind === "swap" && what.truck === equipment.truck?.id) {
       for (const { id, unit } of what.off) trailers = without(trailers, { trailer: id, unit });
       const on = what.on.filter(({ id }) => !trailers.some((one) => one.id === id));
-      trailers = [
+      const all = [
         ...trailers,
         ...on.map(({ id, unit }) => ({
           id,
@@ -76,6 +82,7 @@ export function withWaiting(equipment: Equipment, entries: Entry[]): Truck {
           outOfServiceReason: null,
         })),
       ];
+      trailers = inPlace(all, what.order, ({ id }) => id);
     }
   }
   return { ...equipment, trailers };
@@ -108,7 +115,7 @@ export function missing(
   { truck, trailers }: Truck,
   trip: Trip | undefined,
   entries: Entry[],
-): { on: Known[]; off: Known[] } | undefined {
+): { on: Known[]; off: Known[]; order: string[] } | undefined {
   if (!truck || !trip || !isUnderWay(trip) || trip.truck?.id !== truck.id) return undefined;
   if (entries.some(({ what, problem }) => !problem && ["hook", "drop", "swap"].includes(what.kind)))
     return undefined;
@@ -117,7 +124,7 @@ export function missing(
   const off = trailers.flatMap(({ id, unitNumber }) =>
     id && !trip.trailers.some((one) => one.id === id) ? [known({ id, unitNumber })] : [],
   );
-  return { on, off };
+  return { on, off, order: trip.trailers.map(({ id }) => id) };
 }
 export const unitsOf = (list: Known[]): string => list.map(({ unit }) => unit).join(", ");
 

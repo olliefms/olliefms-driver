@@ -41,8 +41,8 @@ export type What =
       named: Named;
       facility: string | null;
     }
-  /** The trip's trailers hooked, and others dropped for them, at once. */
-  | { kind: "swap"; truck: string; on: Known[]; off: Known[]; facility: string | null }
+  /** The trip's trailers hooked, and others dropped for them, at once. `order` is the trip's, front to back. */
+  | { kind: "swap"; truck: string; on: Known[]; off: Known[]; order: string[]; facility: string | null }
   | {
       kind: "defect";
       on: DefectOn;
