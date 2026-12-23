@@ -32,16 +32,14 @@ const wanted = (key: readonly unknown[]) => {
 export const without = (key: readonly unknown[], data: unknown): unknown =>
   key[0] === "notices" ? (data as Notice[]).filter(({ type }) => !MONEY.test(type)) : data;
 
-const soon = () => new Promise<undefined>((resolve) => setTimeout(resolve, 1_000));
+/** The app must not wait longer than this for the phone's storage. */
+export const soon = () => new Promise<undefined>((resolve) => setTimeout(resolve, 1_000));
 
 export const forgetKept = () => Promise.race([store("kept", "readwrite", (rows) => rows.clear()), soon()]);
 
-/** What was kept for this sign-in, or nothing after a moment: the app must not wait long for it. */
+/** What was kept for this sign-in. A phone just started can take seconds to say. */
 export async function readKept(owner: string | null, now = Date.now()): Promise<Row[]> {
-  const found = await Promise.race([
-    store<Copy | undefined>("kept", "readonly", (rows) => rows.get("copy")),
-    soon(),
-  ]);
+  const found = await store<Copy | undefined>("kept", "readonly", (rows) => rows.get("copy"));
   const copy = found?.result;
   if (!copy) return [];
   if (copy.owner !== owner) {
@@ -55,6 +53,8 @@ export function bringBack(queries: QueryClient, rows: Row[]) {
   // With no signal what is thrown away can't be read again, so it stays while another page is open.
   for (const kept of KEPT) queries.setQueryDefaults(kept.split("/"), { gcTime: LONGEST });
   for (const [key, data, updatedAt] of rows) {
+    // The server was faster than the phone's storage.
+    if ((queries.getQueryState(key)?.dataUpdatedAt ?? 0) >= updatedAt) continue;
     queries.setQueryData(key, data, { updatedAt });
     // However young, it is from before the app was closed: an alert may have come since.
     void queries.invalidateQueries({ queryKey: key, exact: true });

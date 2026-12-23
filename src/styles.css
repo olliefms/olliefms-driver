@@ -59,6 +59,12 @@ input {
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
+.shell > header :focus-visible {
+  outline-color: var(--on-nav);
+}
+h2:focus {
+  outline: none;
+}
 .hidden {
   position: absolute;
   width: 1px;
@@ -82,6 +88,18 @@ input {
   padding: calc(6px + env(safe-area-inset-top)) 14px 6px;
   background: var(--nav);
   color: var(--on-nav);
+}
+.shell > header > strong {
+  flex: 1;
+}
+.logo {
+  flex: none;
+  height: 34px;
+  max-width: 84px;
+  padding: 3px;
+  border-radius: 6px;
+  background: #ffffff;
+  object-fit: contain;
 }
 .shell > main,
 .notice {
@@ -368,6 +386,42 @@ main > div > small {
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
+textarea {
+  padding-block: 10px;
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+}
+.tip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 10px;
+  border-top: 1px solid var(--border);
+}
+.tip.box {
+  margin-bottom: 8px;
+  border-top: 0;
+}
+.tip > span,
+.tip > button[aria-expanded] {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.tip > button[aria-expanded] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.tip > button > svg {
+  flex: none;
+}
 .entry {
   display: flex;
   flex-direction: column;
@@ -429,7 +483,8 @@ main > div > small {
   font-weight: 600;
 }
 input:not([type="radio"], [type="file"]),
-select {
+select,
+textarea {
   width: 100%;
   min-height: 48px;
   padding: 0 12px;

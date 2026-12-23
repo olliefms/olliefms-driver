@@ -40,3 +40,17 @@ export async function reportDelay(trip: Trip, stop: Stop, what: Omit<What & { ki
   await outbox.add({ ...about(trip, stop), what: { kind: "delay", ...what } });
   say(navigator.onLine ? "Sending to dispatch" : "Saved, sends when you have signal");
 }
+
+const sending = () => (navigator.onLine ? "Sending" : "Saved, sends when you have signal");
+
+export async function leaveTip(trip: Trip, stop: Stop, what: Omit<What & { kind: "tip" }, "kind">) {
+  await outbox.add({ ...about(trip, stop), what: { kind: "tip", ...what } });
+  say(sending());
+}
+
+/** Says what the driver thinks of a tip. A last word that hasn't left yet is replaced. */
+export async function voteOnTip(trip: Trip, stop: Stop, what: Omit<What & { kind: "vote" }, "kind">) {
+  for (const { id, what: was } of outbox.entries())
+    if (was.kind === "vote" && was.tip === what.tip) await outbox.takeBack(id);
+  await outbox.add({ ...about(trip, stop), what: { kind: "vote", ...what } });
+}

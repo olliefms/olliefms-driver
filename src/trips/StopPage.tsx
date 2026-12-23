@@ -3,11 +3,11 @@ import { Link, useLocation, useParams } from "react-router";
 import { useNow, useTitle } from "../context.js";
 import { Papers } from "../scan/Papers.js";
 import { Back, Plain } from "../shell/Shell.js";
-import { ago, when } from "../time.js";
+import { when } from "../time.js";
+import { Tips } from "./DriverTips.js";
 import { appointment, appointmentName, kindOf, mayRecord, numberOf, SERVICE, warnings } from "./model.js";
-import { useTips, useTrip } from "./queries.js";
+import { useTrip } from "./queries.js";
 import { Contacts, mapsLink, streetOf } from "./Site.js";
-import { answerOf, TOPIC } from "./tips.js";
 
 export function StopPage() {
   const { trip: id = "", stop: stopId } = useParams();
@@ -16,7 +16,6 @@ export function StopPage() {
   const now = useNow();
   const { hash } = useLocation();
   const found = !!stop;
-  const tips = useTips(trip)?.find(({ stopIds }) => stop && stopIds.includes(stop.id))?.tips ?? [];
   useTitle(stop?.name ?? "Stop");
   useEffect(() => {
     if (found && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
@@ -112,21 +111,7 @@ export function StopPage() {
           <Contacts stop={stop} />
         </section>
       )}
-      {tips.length > 0 && (
-        <section className="card" aria-labelledby="tips">
-          <h2 id="tips">Driver tips</h2>
-          {tips.map((tip) => (
-            <p key={tip.id} className={tip.topic === "hazard" ? "warn box" : undefined}>
-              <b>{TOPIC[tip.topic]}:</b> {answerOf(tip)}
-              <small>
-                {tip.status === "outdated"
-                  ? "May be out of date"
-                  : `${tip.status === "disputed" ? "Some drivers disagree. " : ""}Confirmed ${ago(tip.lastConfirmedAt, now)}`}
-              </small>
-            </p>
-          ))}
-        </section>
-      )}
+      <Tips trip={trip} stop={stop} />
     </>
   );
 }

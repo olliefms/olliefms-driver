@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import type { Me } from "./auth/session.js";
 import { AppContext, type App as Install, MeContext, useApp } from "./context.js";
@@ -28,6 +28,7 @@ import { Scan } from "./scan/Scan.js";
 import { sendEntry } from "./send.js";
 import { Plain, Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
+import { setCompanyColor } from "./theme/apply.js";
 import { setHere } from "./time.js";
 import { Changed } from "./trips/Changed.js";
 import { Delayed } from "./trips/Delayed.js";
@@ -35,13 +36,14 @@ import { Past } from "./trips/Past.js";
 import { StopPage } from "./trips/StopPage.js";
 import { StopTime } from "./trips/StopTime.js";
 import { claimSeen } from "./trips/seen.js";
+import { TipForm } from "./trips/TipForm.js";
 import { Home, TripPage } from "./trips/TripPage.js";
 
 const overBecause = (e: unknown) =>
   (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
 
 function Pages({ signInProblem }: { signInProblem?: string }) {
-  const { session } = useApp();
+  const { session, theme } = useApp();
   const signedIn = useSyncExternalStore(session.onChange, session.signedIn);
   const [ended, setEnded] = useState(false);
   const location = useLocation();
@@ -59,12 +61,16 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
     session.forget(true);
   }, [over, session]);
 
+  // Opens at once as the person it last knew, with signal or not. The server still checks every request.
+  const who: Me | undefined = signedIn && !over ? (me.data ?? session.lastMe()) : undefined;
+  // An older server says nothing of it.
+  const color = who?.brand?.mainColor ?? null;
+  useLayoutEffect(() => setCompanyColor(theme, color), [theme, color]);
+
   const about = location.pathname === "/about";
   if (!signedIn || over)
     return about ? <About /> : <SignedOut returnTo={here} ended={ended || over} problem={signInProblem} />;
 
-  // Opens at once as the person it last knew, with signal or not. The server still checks every request.
-  const who: Me | undefined = me.data ?? session.lastMe();
   if (about && !who?.driverProfileId) return <About />;
   if (!who)
     return me.error ? (
@@ -112,6 +118,7 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
           <Route path="/trips/:trip/changes" element={<Changed />} />
           <Route path="/trips/:trip/stops/:stop" element={<StopPage />} />
           <Route path="/trips/:trip/stops/:stop/delayed" element={<Delayed />} />
+          <Route path="/trips/:trip/stops/:stop/tip" element={<TipForm />} />
           <Route path="/trips/:trip/stops/:stop/arrival" element={<StopTime field="actualArrival" />} />
           <Route path="/trips/:trip/stops/:stop/departure" element={<StopTime field="actualDeparture" />} />
           <Route path="/scan" element={<Scan />} />
@@ -134,9 +141,11 @@ export function App(props: {
   app: Install;
   /** What to show until the server answers, from when it last did. */
   kept?: Parameters<typeof bringBack>[1];
+  /** The same, where the phone was slow to say. */
+  late?: Promise<Parameters<typeof bringBack>[1]>;
   signInProblem?: string;
 }) {
-  const { app, kept = [], signInProblem } = props;
+  const { app, kept = [], late, signInProblem } = props;
   const [queries] = useState(() => {
     const made = new QueryClient({
       defaultOptions: { queries: { staleTime: 15_000, networkMode: "always" } },
@@ -145,6 +154,12 @@ export function App(props: {
     bringBack(made, kept);
     return made;
   });
+  useEffect(() => {
+    const mine = app.session.signInId();
+    void late?.then((rows) => {
+      if (app.session.signInId() === mine) bringBack(queries, rows);
+    });
+  }, [app, late, queries]);
   // What was read as one person must not be there for the next.
   useEffect(
     () =>

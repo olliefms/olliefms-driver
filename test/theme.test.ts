@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN } from "../src/theme/builtin.js";
-import { contrast, parseTheme } from "../src/theme/theme.js";
+import { inColor } from "../src/theme/company.js";
+import { contrast, type Mode, type Palette, parseTheme } from "../src/theme/theme.js";
 
 const url = "https://fleet.example.com/themes/acme/theme.json";
 const parse = (more: object = {}) => parseTheme({ format: 1, name: "Acme", ...more }, url);
@@ -58,5 +59,37 @@ describe("a theme", () => {
 
   it("says everything that is wrong at once", () => {
     expect(() => parse({ radius: -1, density: "airy" })).toThrow(/density.*radius/);
+  });
+});
+
+describe("a company's main color", () => {
+  const colors = [
+    "#000000",
+    "#ffffff",
+    "#ffff00",
+    "#0a7b55",
+    "#c8102e",
+    "#0033a0",
+    "#ff6a13",
+    "#777777",
+    "#7fffd4",
+  ];
+  it.each(["light", "dark"] as Mode[])("can be read whatever it is, in %s", (mode) => {
+    for (const color of colors) {
+      const palette = inColor(BUILTIN.colors[mode] as Palette, mode, color);
+      // The rules a theme is held to.
+      expect(() => parse({ colors: { [mode]: { ...palette, navField: palette.nav } } }), color).not.toThrow();
+    }
+  });
+  it("is used as it is where it can be, and is darker at night", () => {
+    const day = inColor(BUILTIN.colors.light as Palette, "light", "#c8102e");
+    expect([day.nav, day.accent, day.link, day.onNav]).toEqual(["#c8102e", "#c8102e", "#c8102e", "#ffffff"]);
+    const night = inColor(BUILTIN.colors.dark as Palette, "dark", "#ffff00");
+    expect(contrast(night.nav, "#000000")).toBeLessThan(1.9);
+    expect(night.accent).toBe("#ffff00");
+  });
+  it("changes nothing when it is no color", () => {
+    const palette = BUILTIN.colors.light as Palette;
+    expect(inColor(palette, "light", "red;}")).toBe(palette);
   });
 });

@@ -315,3 +315,28 @@ it("asks again only for one that was refused", async () => {
   await box.retry(id);
   expect(box.entries()[0]).toMatchObject({ key, tried: true });
 });
+
+it("sends what is said about a place in the order it was said, and past an upload that hangs", async () => {
+  const box = createOutbox(shelf());
+  const said: string[] = [];
+  let signal = false;
+  await box.open("dale", async ({ what }) => {
+    if (what.kind === "paper") return new Promise(() => {});
+    if (what.kind !== "vote") return "done";
+    if (!signal) return "later";
+    said.push(what.verdict);
+    return "done";
+  });
+  await box.add(pod, photo);
+  const vote = (verdict: "confirm" | "outdated") => ({
+    ...arrival("a"),
+    what: { kind: "vote" as const, tip: "x", verdict, words: "Scale: Yes" },
+  });
+  await box.add(vote("confirm"));
+  await settle();
+  await box.add(vote("outdated"));
+  await settle();
+  signal = true;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(said).toEqual(["confirm", "outdated"]);
+});

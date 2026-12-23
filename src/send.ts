@@ -5,6 +5,7 @@ import { plain } from "./problem.js";
 import { refused } from "./save.js";
 import { DAY, MINUTE, when } from "./time.js";
 import type { Trip } from "./trips/model.js";
+import type { Tip } from "./trips/tips.js";
 
 /** The server remembers a request's key for a day. */
 const REMEMBERED = DAY - 10 * MINUTE;
@@ -125,6 +126,28 @@ export async function sendEntry(
       }
       return outcome;
     }
+    if (what.kind === "tip") {
+      const { topic, answer, text } = what;
+      if (entry.tried && Date.now() - entry.at > REMEMBERED) {
+        const places = (await client.trips.tips(trip)).items.filter(({ stopIds }) => stopIds.includes(stop));
+        const same = (tip: Tip) =>
+          tip.mine &&
+          tip.topic === topic &&
+          tip.answer === answer &&
+          tip.text === text &&
+          // Not one from an earlier visit, which this says again.
+          Date.parse(tip.lastConfirmedAt) >= entry.at;
+        if (places.some(({ tips }) => tips.some(same))) return "done";
+      }
+      await client.trips.leaveTip(trip, stop, { topic, answer, text }, { idempotencyKey });
+      queries.invalidateQueries({ queryKey: ["tips"] });
+      return "done";
+    }
+    if (what.kind === "vote") {
+      await client.trips.voteOnTip(trip, stop, what.tip, { verdict: what.verdict }, { idempotencyKey });
+      queries.invalidateQueries({ queryKey: ["tips"] });
+      return "done";
+    }
     if (what.kind === "delay") {
       if (entry.tried && Date.now() - entry.at > REMEMBERED)
         return { refused: "It may have been sent already. Check with dispatch." };
@@ -141,6 +164,9 @@ export async function sendEntry(
         },
         { idempotencyKey },
       );
+    } else if (what.kind !== "time") {
+      // Made by a newer version of the app, in another tab. That one can send it.
+      return "later";
     } else {
       // Read first, always: the page the driver pressed on may have been hours old.
       const now = await client.trips.get(trip);
@@ -166,7 +192,17 @@ export async function sendEntry(
     queries.invalidateQueries({ queryKey: ["trips"] });
     return "done";
   } catch (e) {
-    if (e instanceof OllieApiError && (e.status === 404 || e.code === "not-found"))
+    const missing = e instanceof OllieApiError && (e.status === 404 || e.code === "not-found");
+    if (missing && what.kind === "vote") {
+      const there = await client.trips.tips(trip).catch((e) => (e instanceof OllieApiError ? undefined : e));
+      if (there instanceof Error) return "later";
+      // The tip was taken away meanwhile, so nobody needs to know what this driver thinks of it.
+      if (there?.items.some(({ stopIds }: { stopIds: string[] }) => stopIds.includes(stop))) {
+        queries.invalidateQueries({ queryKey: ["tips"] });
+        return "done";
+      }
+    }
+    if (missing)
       return {
         refused:
           what.kind === "paper" && what.expense

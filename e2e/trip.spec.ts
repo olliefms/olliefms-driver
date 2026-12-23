@@ -67,6 +67,17 @@ test("without signal, times are kept through a restart and sent in order later",
   await page.getByRole("button", { name: "Arrive", exact: true }).click();
   await page.getByRole("button", { name: "Depart", exact: true }).click();
   await expect(page.getByText("2 waiting to send")).toBeVisible();
+  // A phone's storage can be slow to answer after a restart.
+  await page.addInitScript(() => {
+    const ready = Date.now() + 1_500;
+    const was = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete") as PropertyDescriptor;
+    Object.defineProperty(IDBTransaction.prototype, "oncomplete", {
+      ...was,
+      set(act: () => void) {
+        was.set?.call(this, () => setTimeout(act, Math.max(0, ready - Date.now())));
+      },
+    });
+  });
   await page.reload();
   await expect(page.getByRole("heading", { name: `Halden ${world.tag}` })).toBeVisible();
   await expect(page.getByText("2 waiting to send")).toBeVisible();
@@ -228,4 +239,53 @@ test("a time entered by mistake is cleared on the stop's page", async ({ page })
   await page.getByRole("link", { name: /^Arrived/ }).click();
   await page.getByRole("button", { name: "Clear time" }).click();
   await expect.poll(async () => (await world.read()).stops[0].actualArrival).toBeNull();
+});
+
+test("a tip left without signal reaches the next driver, who can doubt it", async ({
+  page,
+  context,
+  browser,
+}) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await page
+    .getByRole("link", { name: /Ridgeway/ })
+    .first()
+    .click();
+  await context.setOffline(true);
+  await page.getByRole("link", { name: /Tip for other drivers/ }).click();
+  await page.getByRole("radio", { name: "Overnight parking" }).check();
+  await page.getByRole("radio", { name: "Ask first" }).check();
+  await page.getByLabel("Details").fill("Lot closes at 10");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(
+    page.getByRole("link", { name: /Ask first. Lot closes at 10.*Waiting to send/ }),
+  ).toBeVisible();
+  await context.setOffline(false);
+  const mine = page.getByRole("button", { name: /Ask first. Lot closes at 10/ });
+  await expect(mine).toBeVisible({ timeout: 15_000 });
+  await mine.click();
+  await expect(page.getByRole("button", { name: "Remove" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Still right" })).toBeHidden();
+
+  const other = await driverWithTrip();
+  await office("PATCH", `trips/${other.trip.id}`, {
+    stops: [{ kind: "relay", facilityId: world.ridgeway.id, appointmentStart: new Date().toISOString() }],
+  });
+  const theirs = await (await browser.newContext()).newPage();
+  await signIn(theirs, other.username);
+  await theirs
+    .getByRole("link", { name: /Ridgeway/ })
+    .first()
+    .click();
+  await theirs.getByRole("button", { name: /Ask first. Lot closes at 10/ }).click();
+  await theirs.getByRole("button", { name: "Out of date" }).click();
+  await expect(theirs.getByRole("button", { name: "Out of date" })).toHaveAttribute("aria-pressed", "true");
+  const find = async () => (await office("GET", `facility-tips?facilityId=${world.ridgeway.id}`)).items[0];
+  await expect.poll(async () => (await find()).reports).toBe(1);
+  await expect(theirs.getByText(/Some drivers disagree/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(mine).toBeHidden();
 });

@@ -68,6 +68,13 @@ for `docker` in both commands.
 code of the version you run. **If you change the app's code, the AGPL requires
 you to offer your users your changed source**, so point it at that.
 
+The company's logo and main color need no setting here: once a driver signs in, the
+app takes them from the server (`olliefms-server`'s
+[brand](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md#the-brand),
+version `3f5257d` or later). The color replaces the theme's for the top bar, buttons
+and links, in the nearest shade that can be read, and darker at night. The sign-in
+page and the icon on the phone stay the theme's.
+
 A theme's density and menu settings don't apply here. A theme's own icon and
 name reach an installed app through its web manifest: copy
 `public/manifest.webmanifest` and change those, because a phone needs the rest.
@@ -125,6 +132,11 @@ Send drivers the app's address. It takes them through three steps:
   the trip by the time of entry. It finds neither for a receipt with an earlier date,
   and a lumper receipt goes to the trip of the stop the driver chose. The office's decision comes back as an alert, and
   the driver can send a rejected one again with a better photo or another amount.
+- **Tips.** A driver can leave a tip about a stop for other drivers, such as where the
+  gate is, from when the trip is dispatched until 30 days after the visit, and say
+  whether someone else's is still right. Drivers don't see who left one; the office
+  does, and can correct or hide it. Tips written without signal wait on the phone like
+  the rest, but count from when they are sent. Removing one needs a connection.
 - **Corrections.** A time that reaches the server late doesn't replace one that
   somebody entered meanwhile. The driver is told, and can send it again or drop it.
 - **Location.** The app never reads the phone's location. Automatic arrivals come

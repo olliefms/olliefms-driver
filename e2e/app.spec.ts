@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { driverWithTrip, office, PASSWORD, signIn } from "./people.js";
-import { APP } from "./setup.js";
+import { APP, SERVER, TOKEN_FILE } from "./setup.js";
 
 // The small headless browser has no push; the full one does.
 test.use({ channel: "chromium" });
@@ -157,4 +158,25 @@ test("an account with no driver is told so", async ({ page }) => {
   await office("POST", "idp/users", { username, password: PASSWORD, roles: ["driver"] });
   await signIn(page, username);
   await expect(page.getByRole("heading", { name: "This app is for drivers" })).toBeVisible();
+});
+
+test("the app wears the company's color and logo", async ({ page }) => {
+  const world = await driverWithTrip();
+  await office("PATCH", "system/brand", { mainColor: "#c8102e" });
+  const logo = await fetch(`${SERVER}/v1/system/brand/logo`, {
+    method: "PUT",
+    headers: { authorization: `Bearer ${readFileSync(TOKEN_FILE, "utf8")}`, "content-type": "image/png" },
+    body: readFileSync("public/icon-192.png"),
+  });
+  expect(logo.ok, await logo.text()).toBe(true);
+  try {
+    await signIn(page, world.username);
+    await expect(page.locator(".shell > header")).toHaveCSS("background-color", "rgb(200, 16, 46)");
+    const image = page.locator("header img");
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate((one: HTMLImageElement) => one.naturalWidth)).toBeGreaterThan(0);
+  } finally {
+    await office("PATCH", "system/brand", { mainColor: null });
+    await office("DELETE", "system/brand/logo");
+  }
 });

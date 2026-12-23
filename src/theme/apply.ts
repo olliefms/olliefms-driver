@@ -1,5 +1,6 @@
 import { readJson } from "../config.js";
 import { BUILTIN } from "./builtin.js";
+import { inColor } from "./company.js";
 import { COLORS, type Mode, parseTheme, type Theme } from "./theme.js";
 
 /** What a person picked on their account page, for this browser. */
@@ -32,9 +33,13 @@ export function onPaint(listener: () => void): () => void {
   return () => painted.delete(listener);
 }
 
+/** The main color of the company whose driver is signed in. */
+let company: string | null = null;
+
 function paint(theme: Theme) {
   const mode = modeFor(theme, appearance(), systemDark.matches);
-  const palette = theme.colors[mode];
+  const own = theme.colors[mode];
+  const palette = own && company ? inColor(own, mode, company) : own;
   const root = document.documentElement;
   for (const color of COLORS)
     root.style.setProperty(
@@ -45,6 +50,12 @@ function paint(theme: Theme) {
   shown = mode;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette?.nav ?? "");
   for (const listener of painted) listener();
+}
+
+export function setCompanyColor(theme: Theme, color: string | null) {
+  if (color === company) return;
+  company = color;
+  paint(theme);
 }
 
 export function setAppearance(theme: Theme, wanted: Appearance) {
