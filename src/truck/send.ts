@@ -1,6 +1,6 @@
 import { OllieApiError, type OllieClient } from "@olliefms/sdk";
 import type { Entry, Outcome, Pages, What } from "../outbox.js";
-import { isThat, sameUnit } from "./model.js";
+import { MOST, sameUnit, without } from "./model.js";
 
 type OfTruck = Extract<What, { kind: "hook" | "drop" | "defect" | "seen" }>;
 export const isOfTruck = (what: What): what is OfTruck =>
@@ -55,7 +55,7 @@ export async function sendOfTruck(
   if (truck.id !== what.truck) return { refused: `You're in truck ${truck.unitNumber} now.` };
   const there = trailers.map(({ id }) => ({ trailerId: id }));
   if (what.kind === "drop") {
-    const left = trailers.filter((one) => !isThat(one, what)).map(({ id }) => ({ trailerId: id }));
+    const left = without(trailers, what).map(({ id }) => ({ trailerId: id }));
     if (left.length === there.length) return "done";
     await client.me.hookTrailers(
       { trailers: left, ...(what.facility ? { dropFacilityId: what.facility } : {}) },
@@ -64,11 +64,11 @@ export async function sendOfTruck(
     return "done";
   }
   const { trailer, unit } = what;
+  // The server knows a trailer named twice. It is only asked nothing where it would refuse the count.
   const on = trailers.some((one) =>
     "trailerId" in trailer
       ? one.id === trailer.trailerId
-      : // With an owner it may be another trailer of the same number. The server knows.
-        !trailer.ownerName && sameUnit(one.unitNumber, unit),
+      : trailers.length >= MOST && sameUnit(one.unitNumber, unit),
   );
   if (!on) await client.me.hookTrailers({ trailers: [...there, trailer] }, { idempotencyKey });
   return "done";

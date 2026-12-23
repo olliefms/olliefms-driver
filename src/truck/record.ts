@@ -1,23 +1,35 @@
-import { outbox, type Pages, type What } from "../outbox.js";
+import { type Entry, outbox, type Pages, type What } from "../outbox.js";
 import { say } from "../shell/said.js";
 
 type Of<K extends What["kind"]> = Omit<Extract<What, { kind: K }>, "kind">;
 const add = (what: What, pages?: Pages) =>
   outbox.add({ trip: "", tripNumber: "", stop: "", stopName: "", timezone: "", what }, pages);
 
-/** Taking either back is doing the other: they are sent in order, and one that changes nothing is let go. */
-export async function hook(what: Of<"hook">) {
-  await add({ kind: "hook", ...what });
-  const { truck, unit, trailer } = what;
-  const id = "trailerId" in trailer ? trailer.trailerId : null;
-  say(`Hooked ${unit}`, () => void add({ kind: "drop", truck, unit, trailer: id, facility: null }));
+/**
+ * Takes back what was done with a trailer. Where the server may have it already, the opposite is sent after it:
+ * hooking it again, or dropping it.
+ */
+export async function undo({ id, what }: Entry) {
+  if (await outbox.unsend(id)) return;
+  if (what.kind === "hook") {
+    const { truck, unit, type, trailer: named } = what;
+    const trailer = "trailerId" in named ? named.trailerId : null;
+    await add({ kind: "drop", truck, unit, type, trailer, named, facility: null });
+  }
+  if (what.kind === "drop") {
+    const { truck, unit, type, named } = what;
+    await add({ kind: "hook", truck, unit, type, trailer: named });
+  }
 }
 
-export async function drop(what: Of<"drop">, type: string | null) {
-  await add({ kind: "drop", ...what });
-  const { truck, unit, trailer: id } = what;
-  const trailer = id ? { trailerId: id } : { unitNumber: unit };
-  say(`Dropped ${unit}`, () => void add({ kind: "hook", truck, unit, type, trailer }));
+export async function hook(what: Of<"hook">) {
+  const entry = await add({ kind: "hook", ...what });
+  say(`Hooked ${what.unit}`, () => void undo(entry));
+}
+
+export async function drop(what: Of<"drop">) {
+  const entry = await add({ kind: "drop", ...what });
+  say(`Dropped ${what.unit}`, () => void undo(entry));
 }
 
 export async function reportDefect(what: Of<"defect">, pages: Pages) {

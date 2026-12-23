@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { pageOfNotice } from "../src/notices/model.js";
 import { createOutbox, type Entry, type Outcome, type What } from "../src/outbox.js";
 import { sendEntry } from "../src/send.js";
-import { type Defect, dueWords, type Equipment, unseen, withWaiting } from "../src/truck/model.js";
+import { type Defect, dueWords, type Equipment, unseen, without, withWaiting } from "../src/truck/model.js";
 
 const trailer = (id: string, unitNumber: string) => ({ id, unitNumber, type: "reefer", outOfService: false });
 const truckOf = (trailers = [trailer("a", "53A")], more: object = {}) =>
@@ -33,7 +33,9 @@ const drop = (unit: string, id: string | null = null): What => ({
   kind: "drop",
   truck: "t",
   unit,
+  type: null,
   trailer: id,
+  named: id ? { trailerId: id } : { unitNumber: unit },
   facility: null,
 });
 const office = (now: Equipment, more: object = {}) => {
@@ -71,7 +73,8 @@ it("adds to the trailers the server has now, and leaves the others hooked", asyn
 
 it("changes nothing that is so already, and nothing on another truck", async () => {
   const { client, hookTrailers } = office(truckOf());
-  expect(await send(client, entry(hook("53a")))).toBe("done");
+  const again = { ...hook("53A"), trailer: { trailerId: "a" } } as What;
+  expect(await send(client, entry(again))).toBe("done");
   expect(await send(client, entry(drop("99", "z")))).toBe("done");
   const other = { ...drop("53A", "a"), truck: "old" } as What;
   expect(await send(client, entry(other))).toEqual({ refused: "You're in truck 12 now." });
@@ -155,4 +158,31 @@ it("opens the driver's own page for a paper that runs out", () => {
   const notice = { path: "/compliance/records/x", payload: { selfPath: "/me/permit-book" } };
   expect(pageOfNotice(notice)).toBe("/truck/permits");
   expect(pageOfNotice({ path: "/trips/x", payload: {} })).toBe("/trips/x");
+});
+
+it("drops the one hooked last where two owners have the same number", () => {
+  const two = [trailer("ours", "1234"), trailer("landstar", "1234")];
+  const left = (id: string | null) => without(two, { trailer: id, unit: "1234" }).map((one) => one.id);
+  expect(left(null)).toEqual(["ours"]);
+  expect(left("ours")).toEqual(["landstar"]);
+  expect(left("gone")).toEqual(["ours", "landstar"]);
+});
+
+it("sends the photos of a defect days later, unless they are there", async () => {
+  const create = vi.fn(async () => ({}));
+  const photos: What = { kind: "paper", type: "photo", label: "", note: null, defect: "d" };
+  const old = entry(photos, { at: Date.now() - 2 * 86_400_000, tried: true });
+  const has = (getDefect: () => Promise<unknown>, uploadedBy = "dale") =>
+    ({
+      me: { getDefect },
+      documents: { create, get: async () => ({ uploadedBy }) },
+    }) as unknown as OllieClient;
+  const page = [new ArrayBuffer(4)];
+  const with1 = async () => ({ documentIds: ["x"] });
+  expect(await send(has(with1), old, page)).toBe("done");
+  expect(create).not.toHaveBeenCalled();
+  expect(await send(has(with1, "office"), old, page)).toBe("done");
+  const gone = () => Promise.reject(new OllieApiError("me.getDefect", 404, {}));
+  expect(await send(has(gone), old, page)).toBe("done");
+  expect(create).toHaveBeenCalledTimes(2);
 });

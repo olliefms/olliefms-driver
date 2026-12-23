@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import type { Me } from "../auth/session.js";
 import { useApp, useOnline } from "../context.js";
 import { store } from "../db.js";
-import { forgetKept } from "../kept.js";
 import { useBook } from "./queries.js";
 
 export type Book = Result<"me.permitBook">;
@@ -25,8 +24,12 @@ export async function readPage(client: OllieClient, document: string, page: numb
   return new Blob([data], { type });
 }
 
-/** Makes the phone hold the pages of this book and no others. A page never changes, so each is fetched once. */
-export async function keepPages(client: OllieClient, book: Book, still: () => boolean) {
+/**
+ * Makes the phone hold the pages of this book and no others. A page never changes, so each is fetched once.
+ * It stops when `on` says so, and leaves nothing behind once `same` says that somebody signed out.
+ */
+export async function keepPages(client: OllieClient, book: Book, on: () => boolean, same: () => boolean) {
+  const still = () => on() && same();
   const wanted = new Map(
     book.items.flatMap(({ documents }) =>
       documents.flatMap(({ id, pages }) =>
@@ -44,8 +47,9 @@ export async function keepPages(client: OllieClient, book: Book, still: () => bo
     const page = await fetchPage(client, document, number).catch(() => undefined);
     if (!still()) return;
     if (page) await store("book", "readwrite", (rows) => rows.put(page, key));
-    // Somebody signed out while it was written.
-    if (!still()) return void (await forgetKept());
+    // Written after a sign-out had cleared the rest.
+    if (!same()) await store("book", "readwrite", (rows) => rows.delete(key));
+    if (!still()) return;
   }
 }
 
@@ -59,7 +63,12 @@ export function useKeptBook(me: Me) {
     if (!data || !online) return;
     const mine = session.signInId();
     let on = true;
-    void keepPages(session.clientNow(), data, () => on && !!mine && session.signInId() === mine);
+    void keepPages(
+      session.clientNow(),
+      data,
+      () => on,
+      () => !!mine && session.signInId() === mine,
+    );
     return () => {
       on = false;
     };

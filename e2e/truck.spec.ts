@@ -32,6 +32,11 @@ test("trailers are dropped and hooked without signal, and one nobody knows is ad
   await page.getByRole("button", { name: `Hook R2-${world.tag}` }).click();
   await expect(page.getByText(`Trailer R2-${world.tag}`)).toBeVisible();
   await expect(page.getByText(`Trailer R1-${world.tag}`)).toBeHidden();
+  // One hooked by mistake and taken back never gets there.
+  await page.getByRole("button", { name: `Drop R2-${world.tag}` }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText(`Trailer R2-${world.tag}`)).toBeVisible();
+  await expect(page.getByText("2 waiting to send")).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByText("All sent")).toBeVisible(SOON);
   expect(await world.hooked()).toEqual([world.second.id]);
@@ -119,6 +124,9 @@ test("the permit book opens without signal, pages and all, and goes with the sig
     );
   await expect.poll(pages, SOON).toBe(1);
   await page.waitForTimeout(3_500);
+  // Read again and cut off, which must not cost what is kept.
+  await page.getByRole("link", { name: /^Truck 12/ }).click();
+  await page.getByRole("link", { name: "Trip", exact: true }).click();
   await context.setOffline(true);
   await page.reload();
   await page.getByRole("link", { name: /^Truck 12/ }).click();

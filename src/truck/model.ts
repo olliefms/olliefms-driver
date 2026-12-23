@@ -1,5 +1,5 @@
 import type { Result } from "@olliefms/sdk";
-import type { DefectCategory, Entry } from "../outbox.js";
+import type { DefectCategory, Entry, Named } from "../outbox.js";
 
 export type Equipment = Result<"me.equipment">;
 type Hooked = Equipment["trailers"][number];
@@ -10,8 +10,12 @@ export type Due = NonNullable<Equipment["due"]>[number];
 export type Trailer = Pick<Hooked, "unitNumber" | "outOfService" | "outOfServiceReason"> & {
   id: string | null;
   type: string | null;
+  named: Named;
 };
 export type Truck = Omit<Equipment, "trailers"> & { trailers: Trailer[] };
+
+/** The most the server takes behind one truck. */
+export const MOST = 3;
 
 export const TRAILER: Record<string, string> = {
   dry_van: "Dry van",
@@ -44,7 +48,7 @@ export const sameUnit = (a: string, b: string): boolean => a.trim().toLowerCase(
 
 /** The truck as it is with what the driver entered and the server doesn't have yet. */
 export function withWaiting(equipment: Equipment, entries: Entry[]): Truck {
-  let trailers: Trailer[] = equipment.trailers;
+  let trailers: Trailer[] = equipment.trailers.map((one) => ({ ...one, named: { trailerId: one.id } }));
   for (const { what, problem } of entries) {
     if (problem) continue;
     if (what.kind === "hook" && what.truck === equipment.truck?.id) {
@@ -53,20 +57,29 @@ export function withWaiting(equipment: Equipment, entries: Entry[]): Truck {
       if (!trailers.some((one) => (id && one.id ? one.id === id : sameUnit(one.unitNumber, unit))))
         trailers = [
           ...trailers,
-          { id, unitNumber: unit, type, outOfService: false, outOfServiceReason: null },
+          { id, unitNumber: unit, type, named: trailer, outOfService: false, outOfServiceReason: null },
         ];
     }
-    if (what.kind === "drop" && what.truck === equipment.truck?.id)
-      trailers = trailers.filter((one) => !isThat(one, what));
+    if (what.kind === "drop" && what.truck === equipment.truck?.id) trailers = without(trailers, what);
   }
   return { ...equipment, trailers };
 }
 
-/** Whether a trailer is the one that was dropped, by its id where both have one. */
-export const isThat = (
-  one: { id: string | null; unitNumber: string },
+/**
+ * The trailers left once one is dropped. Two owners can have the same number: where the number is all there is
+ * to go by, it is the last of them, since one hooked later stands behind.
+ */
+export function without<T extends { id: string | null; unitNumber: string }>(
+  trailers: T[],
   { trailer, unit }: { trailer: string | null; unit: string },
-): boolean => (trailer && one.id ? one.id === trailer : sameUnit(one.unitNumber, unit));
+): T[] {
+  const exact = trailers.findIndex(({ id }) => trailer !== null && id === trailer);
+  const at =
+    exact >= 0
+      ? exact
+      : trailers.findLastIndex((one) => !(trailer && one.id) && sameUnit(one.unitNumber, unit));
+  return trailers.filter((_, i) => i !== at);
+}
 
 /** The defects this driver has to look at before driving: not their own, and not seen by them yet. */
 export function unseen(truck: Truck | undefined, me: { id: string }, entries: Entry[]): Defect[] {

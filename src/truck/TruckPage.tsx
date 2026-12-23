@@ -1,16 +1,15 @@
 import { can } from "@olliefms/sdk";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useEntries, useMe, useNow, useTitle } from "../context.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { ago } from "../time.js";
 import { currentStop } from "../trips/model.js";
 import { useTrips } from "../trips/queries.js";
-import { dayWords, defectName, dueWords, TRAILER, unseen } from "./model.js";
+import { dayWords, defectName, dueWords, MOST, TRAILER, unseen } from "./model.js";
+import { NoTruck } from "./NoTruck.js";
 import { useTruck } from "./queries.js";
 import { drop, sawDefect } from "./record.js";
-
-/** The most the server takes behind one truck. */
-const MOST = 3;
 
 export function TruckPage() {
   useTitle("Truck");
@@ -19,7 +18,17 @@ export function TruckPage() {
   const entries = useEntries();
   const { truck: all, error } = useTruck();
   const { current } = useTrips();
-  if (!all) return error ? <Plain title="Can't open your truck">{<p>{error.message}</p>}</Plain> : null;
+  const heading = useRef<HTMLHeadingElement>(null);
+  // The row under the thumb is another trailer's the moment one is dropped.
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    if (!resting) return;
+    const timer = setTimeout(() => setResting(false), 1_000);
+    return () => clearTimeout(timer);
+  }, [resting]);
+  /** The button pressed goes, so the keyboard goes on from the top. */
+  const gone = () => heading.current?.focus({ preventScroll: true });
+  if (!all) return <NoTruck error={error} />;
   const { truck, trailers, defects = [], due = [] } = all;
   if (!truck)
     return (
@@ -41,7 +50,9 @@ export function TruckPage() {
     <>
       <Back to="/more" />
       <div>
-        <h1>Truck {truck.unitNumber}</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          Truck {truck.unitNumber}
+        </h1>
         {truck.plate && (
           <small>
             Plate {truck.plate} {truck.plateState}
@@ -54,7 +65,7 @@ export function TruckPage() {
         </p>
       ))}
       <section className="card list" aria-label="Trailers">
-        {trailers.map(({ id, unitNumber, type }) => (
+        {trailers.map(({ id, unitNumber, type, named }) => (
           <div key={id ?? unitNumber} className="row">
             <span>
               <b>Trailer {unitNumber}</b>
@@ -65,9 +76,12 @@ export function TruckPage() {
                 type="button"
                 className="button"
                 aria-label={`Drop ${unitNumber}`}
-                onClick={() =>
-                  void drop({ truck: truck.id, unit: unitNumber, trailer: id, facility: here }, type)
-                }
+                disabled={resting}
+                onClick={() => {
+                  setResting(true);
+                  gone();
+                  void drop({ truck: truck.id, unit: unitNumber, type, trailer: id, named, facility: here });
+                }}
               >
                 Drop
               </button>
@@ -105,7 +119,10 @@ export function TruckPage() {
                 type="button"
                 className="button go"
                 aria-label={`I've seen it: ${one.description}`}
-                onClick={() => void sawDefect(one.id, `${one.unitNumber}, ${one.description}`)}
+                onClick={() => {
+                  gone();
+                  void sawDefect(one.id, `${one.unitNumber}, ${one.description}`);
+                }}
               >
                 Seen
               </button>

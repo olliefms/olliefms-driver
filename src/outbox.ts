@@ -29,7 +29,16 @@ export type What =
   | { kind: "vote"; tip: string; verdict: "confirm" | "outdated"; words: string }
   /** What was done to the truck's trailers, not what they then were: the office may have changed them too. */
   | { kind: "hook"; truck: string; unit: string; type: string | null; trailer: Named }
-  | { kind: "drop"; truck: string; unit: string; trailer: string | null; facility: string | null }
+  /** `named` hooks it again. */
+  | {
+      kind: "drop";
+      truck: string;
+      unit: string;
+      type: string | null;
+      trailer: string | null;
+      named: Named;
+      facility: string | null;
+    }
   | {
       kind: "defect";
       on: DefectOn;
@@ -42,7 +51,8 @@ export type What =
   | { kind: "seen"; defect: string; words: string }
   | Paper;
 
-type Named = Body<"me.hookTrailers">["trailers"][number];
+/** How the server is told which trailer. */
+export type Named = Body<"me.hookTrailers">["trailers"][number];
 type NewDefect = Body<"me.reportDefect">;
 export type DefectCategory = NewDefect["category"];
 export type DefectOn = { truckId: string } | { trailerId: string };
@@ -413,6 +423,21 @@ export function createOutbox(shelf: Shelf = browserShelf) {
         if (found.what.kind !== "time") return false;
         await change(id, { undone: true, key: crypto.randomUUID() });
         void flush();
+        return true;
+      };
+      return navigator.locks
+        ? navigator.locks.request(mine.lock, { ifAvailable: true }, (lock) => act(!!lock))
+        : act(!mine.running);
+    },
+    /** Drops one that the server certainly doesn't have. False when it may have it, and it stays. */
+    async unsend(id: string): Promise<boolean> {
+      const found = await current(id);
+      const mine = lanes.find(({ takes }) => found && takes(found));
+      if (!mine) return false;
+      const act = async (nobodySends: boolean) => {
+        const found = await current(id);
+        if (!nobodySends || !found || (found.tried && !found.problem)) return false;
+        await drop(id);
         return true;
       };
       return navigator.locks

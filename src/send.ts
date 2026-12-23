@@ -26,6 +26,18 @@ async function show(queries: QueryClient, trip: Trip) {
 const next = (day: string, by: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY).toISOString().slice(0, 10);
 
+/** Whether a defect has photos from this person already. The office may have added some too. */
+async function hasPhotos(client: OllieClient, defect: string, owner: string): Promise<boolean> {
+  try {
+    for (const id of (await client.me.getDefect(defect)).documentIds)
+      if ((await client.documents.get(id)).uploadedBy === owner) return true;
+  } catch (e) {
+    // It can't be read once its trailer is off the truck. Photos sent twice are better than none.
+    if (!(e instanceof OllieApiError && e.status === 404)) throw e;
+  }
+  return false;
+}
+
 /** Sends a paper, a step at a time: the receipt it proves, its pages, and the word that it is sent back. */
 async function sendPaper(
   client: OllieClient,
@@ -77,7 +89,7 @@ async function sendPaper(
       const there = expense
         ? (await client.expenses.get(expense)).documentIds.length > 0
         : defect
-          ? (await client.me.getDefect(defect)).documentIds.length > 0
+          ? await hasPhotos(client, defect, entry.owner)
           : (await client.documents.list({ tripStopId: stop, type: what.type, limit: 100 })).items.some(
               (one) =>
                 one.uploadedBy === entry.owner &&

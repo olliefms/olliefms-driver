@@ -340,3 +340,21 @@ it("sends what is said about a place in the order it was said, and past an uploa
   await vi.advanceTimersByTimeAsync(20_000);
   expect(said).toEqual(["confirm", "outdated"]);
 });
+
+it("drops only what the server certainly doesn't have", async () => {
+  const box = createOutbox(shelf());
+  let answer: Outcome = "later";
+  await box.open("dale", async () => answer);
+  vi.stubGlobal("navigator", { onLine: false });
+  const waits = await box.add(arrival("a"));
+  await settle();
+  expect(await box.unsend(waits.id)).toBe(true);
+  vi.stubGlobal("navigator", { onLine: true });
+  const lost = await box.add(arrival("a"));
+  await settle();
+  expect(await box.unsend(lost.id)).toBe(false);
+  answer = { refused: "No." };
+  await box.flush();
+  expect(await box.unsend(lost.id)).toBe(true);
+  expect(box.entries()).toEqual([]);
+});

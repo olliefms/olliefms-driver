@@ -8,6 +8,7 @@ import { PageShots, tooMuch } from "../scan/PageShots.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { useUnsaved } from "../ui/unsaved.js";
 import { DEFECTS } from "./model.js";
+import { NoTruck } from "./NoTruck.js";
 import { useTruck } from "./queries.js";
 import { reportDefect } from "./record.js";
 
@@ -15,7 +16,7 @@ export function DefectForm() {
   useTitle("Report a defect");
   const me = useMe();
   const go = useNavigate();
-  const { truck: all } = useTruck();
+  const { truck: all, error } = useTruck();
   const draft = `${me.id} defect`;
   const pages = useDraft(draft);
   const [busy, setBusy] = useState(false);
@@ -28,7 +29,7 @@ export function DefectForm() {
     void readDraft(draft);
   }, [draft]);
   useUnsaved(!!category || !!description || !!pages?.length);
-  if (!all) return null;
+  if (!all) return <NoTruck error={error} />;
   const { truck, trailers } = all;
   if (!truck || !can(me, "me.reportDefect")) return <Plain title="You can't report a defect now" />;
   const units: [id: string, name: string, unit: string, on: DefectOn][] = [
