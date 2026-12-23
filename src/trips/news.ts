@@ -6,8 +6,10 @@ import { appointment, kindName, kindOf, SERVICE, type Trip } from "./model.js";
 // What the office changed on a trip since the driver last confirmed it, as the server works it out.
 
 export type Item = Result<"me.tripChanges">["items"][number];
-type Told = Item["changes"][number];
-type Side = NonNullable<Told["was"]>;
+type Given = Item["changes"][number];
+/** Servers before 13553ff leave out the zone and the kind of stop. */
+type Side = NonNullable<Given["was"]> & { timezone?: string | null };
+type Told = Omit<Given, "was" | "now"> & { stopType?: string | null; was: Side | null; now: Side | null };
 
 export interface Change {
   /** One of a kind in its list. */
@@ -78,8 +80,8 @@ const COMMON = [
 ];
 
 /**
- * The zone a time was given in. The stop's own, unless the clock says otherwise: the stop has moved, or is gone.
- * The server gives only the offset, so then it is one with the same clock.
+ * The zone a time was given in, where the server doesn't say. The stop's own, unless the clock says otherwise: the
+ * stop has moved, or is gone. Then it is one with the same clock.
  */
 function zoneOf(iso: string | null, stop: string | null, trip: Trip | undefined): string {
   const stops = trip?.stops ?? [];
@@ -102,7 +104,7 @@ const timesOf = (side: Side, stop: string | null, { trip, at }: Seen): string =>
       appointmentStart: side.start,
       appointmentEnd: side.end,
       unscheduled: side.appointmentKind === "to_schedule",
-      timezone: zoneOf(side.start, stop, trip),
+      timezone: side.timezone ?? zoneOf(side.start, stop, trip),
     },
     at,
   );
@@ -140,9 +142,10 @@ function changeOf(told: Told, seen: Seen): Change {
   // Long, and read as they are now. The new order says it all too.
   if (["trip_notes", "instructions", "stop_order"].includes(told.what)) was = undefined;
   if (!now && told.what !== "stop_removed") now = was ? "None" : "Removed";
-  // A yard can be both the pickup and the delivery. One that is gone has only its name.
+  // A yard can be both the pickup and the delivery. From an older server, one that is gone has only its name.
   const stop = seen.trip?.stops?.find(({ id }) => id === told.stopId);
-  const title = told.stopName && (stop ? `${kindOf(stop)}, ${told.stopName}` : told.stopName);
+  const kind = stop ? kindOf(stop) : told.stopType && kindName(told.stopType);
+  const title = told.stopName && [kind, told.stopName].filter(Boolean).join(", ");
   return {
     id: `${told.what} ${told.stopId}`,
     what,

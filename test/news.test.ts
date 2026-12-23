@@ -42,6 +42,22 @@ it("shows times on the stop's own clock, also for a stop that is gone", () => {
   expect(read(west)[0]?.was).toContain("2:00 pm PST");
 });
 
+it("goes by the zone and the kind of stop that the server names", () => {
+  const phoenix = time("2099-12-23T14:00:00-07:00", { timezone: "America/Phoenix", text: "Yard, Mesa, AZ" });
+  const gone = { ...told("stop_removed", phoenix, null, "Yard"), stopId: "gone", stopType: "delivery" };
+  expect(read(gone)[0]).toMatchObject({
+    title: "Delivery, Yard",
+    was: expect.stringContaining("2:00 pm MST"),
+  });
+  // In summer the same clock is California's.
+  const summer = { ...phoenix, start: "2099-07-23T14:00:00-07:00" };
+  expect(read({ ...gone, was: summer })[0]?.was).toContain("2:00 pm MST");
+  expect(read({ ...gone, was: { ...summer, timezone: null }, stopType: null })[0]).toMatchObject({
+    title: "Yard",
+    was: expect.stringContaining("2:00 pm PDT"),
+  });
+});
+
 it("shows the old time on the old clock when the stop moves to another zone", () => {
   const [moved] = read(
     told("appointment", time("2099-12-23T14:00:00-08:00"), time("2099-12-23T14:00:00-06:00")),
