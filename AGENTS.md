@@ -5,7 +5,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 
 ## Layout
 
-- `src/config.ts`: the install's settings, read from `/config.json` at start.
+- `src/config.ts`: the install's settings, read from `/config.json` at start. The `Caddyfile` writes it, and fills in `{tenant}` from the address asked for.
 - `src/auth/session.ts`: sign-in, the tokens, sign-out. `WANTED` is the access the app asks for.
 - `src/install.ts`, `src/pages/InstallSteps.tsx`: putting the app on the phone.
 - `src/outbox.ts`: what the driver entered and the server doesn't have yet. `src/send.ts` sends one entry and

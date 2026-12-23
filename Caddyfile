@@ -9,6 +9,12 @@
 	root * {$APP_ROOT:/srv/app}
 	encode gzip
 
+	# {tenant} in a setting below is the company, from the first part of the address the page was asked for.
+	map {host} {tenant} {
+		~^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\..+\. "${1}"
+		default ""
+	}
+
 	header {
 		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: {$OLLIEFMS_SERVER}; connect-src 'self' {$OLLIEFMS_SERVER} {$OLLIEFMS_IDENTITY_PROVIDER}; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		Referrer-Policy "no-referrer"

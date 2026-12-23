@@ -57,7 +57,7 @@ for `docker` in both commands.
 
 | Setting                      | Default               | What it does                                                                                                                                            |
 | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OLLIEFMS_SERVER`            | the app's own address | The server's address, with `https://` and nothing after the host name                                                                                   |
+| `OLLIEFMS_SERVER`            | the app's own address | The server's address, with `https://` and nothing after the host name. `{tenant}` in it is [the company](#one-app-for-several-companies)                |
 | `OLLIEFMS_CLIENT_ID`         | `olliefms-driver`     | The client id from step 1                                                                                                                               |
 | `OLLIEFMS_IDENTITY_PROVIDER` | none                  | Only for an outside identity provider: its address. If its token address is on another host, give both, separated by a space                            |
 | `OLLIEFMS_THEME`             | the built-in theme    | The path of a theme, such as `/themes/acme/theme.json`, in the office app's [format](https://github.com/olliefms/olliefms-app/blob/main/docs/themes.md) |
@@ -79,6 +79,35 @@ A theme's density and menu settings don't apply here. A theme's own icon and
 name reach an installed app through its web manifest: copy
 `public/manifest.webmanifest` and change those, because a phone needs the rest.
 
+### One app for several companies
+
+For a server with [several tenants](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/tenancy.md),
+each at an address of its own. Write `{tenant}` in the setting, and give the app a
+wildcard address with the company's name first, such as `*.driver.example.com`:
+
+```sh
+docker run -d -p 8080:8080 -e 'OLLIEFMS_SERVER=https://{tenant}.example.com' olliefms-driver
+```
+
+`{tenant}` is the first part of the address the driver opened: the app at
+`acme.driver.example.com` calls `acme.example.com`, and its security policy lets the
+page reach no other server. It works in `OLLIEFMS_IDENTITY_PROVIDER`, `OLLIEFMS_THEME` and the
+other settings too. For this:
+
+- The company's name has to be the tenant's slug, and its base URL the address in `OLLIEFMS_SERVER`.
+- Your reverse proxy has to pass on the `Host` header as the browser sent it, and hold a
+  certificate for `*.driver.example.com`. One for `*.example.com` doesn't cover it. A cache in between must keep
+  each host's answers apart.
+- On the server (`d34ebec` or later), set `CORS_ORIGINS=https://{tenant}.driver.example.com`, and list the app in
+  `IDP_TENANT_CLIENTS_FILE` with `https://{tenant}.driver.example.com/callback` and
+  `https://{tenant}.driver.example.com/` instead of running the command in step 1.
+- Use a domain of your own, where nobody else can add names.
+
+Sign-ins, alerts and everything kept on the phone belong to one company's address. Someone who drives
+for two companies installs the app from both.
+
+An address with no company's name in it, such as `localhost`, says "No company goes with this address".
+
 ### Without Docker
 
 Run `npm ci && npm run build` with Node 22 or newer, serve `dist/`, and replace
@@ -93,6 +122,7 @@ path that isn't a file with `index.html`, except under `/assets/`, `/themes/`
 and `/licenses/`; send `Cache-Control: no-cache` for everything outside
 `/assets/`, `sw.js` and `push.js` above all; and send the same
 `Content-Security-Policy`, with your server's address in `connect-src` and `img-src`.
+`{tenant}` is filled in by the Caddyfile, not by the app: another web server has to do that itself, in both places.
 
 ## 3. Add your drivers
 

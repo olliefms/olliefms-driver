@@ -25,6 +25,8 @@ it.each([
   [{ server: 4 }, '"server" must be text'],
   [{ server: "api.example.com" }, "not a web address"],
   [{ server: "http://api.example.com" }, "https://"],
+  [{ server: "https://.example.com" }, "No company goes with this address: fleet.example.com"],
+  [{ server: "https://{tenant}.example.com" }, "has to fill in https://{tenant}"],
   [{ server: "https://api.example.com?x=1" }, "plain address"],
   [{ theme: "https://elsewhere.example/theme.json" }, "own address"],
 ])("refuses %j", (raw, reason) => {
