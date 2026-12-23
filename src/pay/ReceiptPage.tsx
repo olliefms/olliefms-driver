@@ -9,7 +9,7 @@ import { PageShots, tooMuch } from "../scan/PageShots.js";
 import { PaperPages } from "../scan/PaperPage.js";
 import { amountProblem } from "../scan/Scan.js";
 import { Back, Plain } from "../shell/Shell.js";
-import { say } from "../shell/said.js";
+import { saySending } from "../shell/said.js";
 import { amountOf, money } from "../ui/money.js";
 import { Sure } from "../ui/Sure.js";
 import { useUnsaved } from "../ui/unsaved.js";
@@ -100,7 +100,7 @@ function Again({ data }: { data: Expense }) {
         void outbox
           .add({ trip: "", tripNumber: "", stop: "", stopName: "", timezone: "", what: paper }, pages)
           .then(() => {
-            say(navigator.onLine ? "Sending it back" : "Saved, sends when you have signal");
+            saySending("Sending it back");
             go(LIST);
           });
       }}

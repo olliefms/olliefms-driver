@@ -1,4 +1,5 @@
 import type { Body } from "@olliefms/sdk";
+import { closedNow, onClosed } from "./closed.js";
 import { store } from "./db.js";
 import type { Draft, PhotosOf, Submission } from "./inspect/model.js";
 import { withoutTrailer } from "./inspect/send.js";
@@ -341,7 +342,8 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     for (;;) {
       await read();
       // With no signal nothing leaves, so nothing counts as tried. The browser says when it is back.
-      if (globalThis.navigator?.onLine === false) return true;
+      // Nor while the company's account is closed.
+      if (globalThis.navigator?.onLine === false || closedNow()) return true;
       const first = entries.find((entry) => !entry.problem && one.takes(entry) && !later.has(entry.id));
       if (!first || !send || !owner) return later.size === 0;
       const mine = owner;
@@ -419,6 +421,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     void read();
   });
   globalThis.addEventListener?.("online", () => void flush());
+  onClosed(() => void flush());
   globalThis.document?.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void flush();
   });

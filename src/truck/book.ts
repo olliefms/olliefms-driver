@@ -1,6 +1,7 @@
 import type { OllieClient, Result } from "@olliefms/sdk";
 import { useEffect } from "react";
 import type { Me } from "../auth/session.js";
+import { useClosed } from "../closed.js";
 import { useApp, useOnline } from "../context.js";
 import { store } from "../db.js";
 import { useBook } from "./queries.js";
@@ -56,7 +57,8 @@ export async function keepPages(client: OllieClient, book: Book, on: () => boole
 /** Keeps the permit book on the phone for as long as the same sign-in lasts. */
 export function useKeptBook(me: Me) {
   const { session } = useApp();
-  const online = useOnline();
+  const closed = useClosed();
+  const online = useOnline() && !closed;
   const { data, dataUpdatedAt } = useBook(me);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each look at the book tries again what is missing
   useEffect(() => {

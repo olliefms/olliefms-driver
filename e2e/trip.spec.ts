@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { at, driverWithTrip, office, signIn } from "./people.js";
+import { SERVER } from "./setup.js";
 
 const SOON = { timeout: 15_000 };
 
@@ -407,4 +408,59 @@ test("a tip left without signal reaches the next driver, who can doubt it", asyn
   await page.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(mine).toBeHidden();
+});
+
+test("a closed company's driver is told, loses nothing, and goes on when it opens again", async ({
+  page,
+}) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  // The copy of what was read is written.
+  await page.waitForTimeout(4_000);
+  const headers = { "access-control-allow-origin": "*" };
+  const asked: string[] = [];
+  let reached = 0;
+  await page.route(`${SERVER}/v1/**`, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/v1/brand") return route.continue();
+    if (pathname === "/v1/me") {
+      reached++;
+      const response = await route.fetch();
+      const company = { status: "closed", closing: null, accountUrl: null };
+      return route.fulfill({ response, json: { ...(await response.json()), company } });
+    }
+    asked.push(pathname);
+    await route.fulfill({
+      status: 403,
+      headers,
+      json: { type: "https://olliefms.org/problems/company-closed", status: 403, title: "Company Closed" },
+    });
+  });
+  // The first thing sent finds out.
+  await page.getByRole("button", { name: "Arrive", exact: true }).click();
+  await expect(page.getByText("Your company's account is closed.")).toBeVisible();
+  await expect(page.getByText("1 waiting to send")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Your company's account is closed.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Ridgeway ${world.tag}` })).toBeVisible();
+  // What was on its way when it was found out may still arrive.
+  await page.waitForTimeout(1_000);
+  const before = asked.length;
+  await page.getByRole("button", { name: "Depart", exact: true }).click();
+  await expect(page.getByText("2 waiting to send")).toBeVisible();
+  await page.waitForTimeout(8_000);
+  expect(asked.slice(before)).toEqual([]);
+  const checks = reached;
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect.poll(() => reached).toBe(checks + 1);
+  await expect(page.getByText("2 waiting to send")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check again" })).toBeEnabled();
+  await page.unroute(`${SERVER}/v1/**`);
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByText("All sent")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Your company's account is closed.")).toHaveCount(0);
+  const [first] = (await world.read()).stops;
+  expect(first.actualArrival).toBeTruthy();
+  expect(first.actualDeparture).toBeTruthy();
 });

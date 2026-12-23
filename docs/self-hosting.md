@@ -138,6 +138,10 @@ other settings too. For this:
 Sign-ins, alerts and everything kept on the phone belong to one company's address. Someone who drives
 for two companies installs the app from both.
 
+When a tenant is [closed](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/tenancy.md#closing-a-company),
+its drivers see that the account is closed. They can still open what is on the phone, and what they enter waits there. It
+is sent after the account opens again, when the app is opened or within 15 minutes if it is on screen.
+
 `{tenant}` has to be the whole first part of the host name in `OLLIEFMS_SERVER`: not `https://fleet-{tenant}.example.com`.
 
 Send only `*.driver.example.com` to the app. It takes the first part of any longer name for a company, so

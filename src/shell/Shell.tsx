@@ -1,6 +1,8 @@
 import { can } from "@olliefms/sdk";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { useClosed } from "../closed.js";
 import { useEntries, useMe, useOnline, useTitle } from "../context.js";
 import { Arrived } from "../notices/Arrived.js";
 import { useUnread } from "../notices/queries.js";
@@ -15,10 +17,11 @@ import { hush, useSaid } from "./said.js";
 function Net() {
   const entries = useEntries();
   const online = useOnline();
+  const closed = useClosed();
   const trips = useTrips();
   const stuck = entries.filter(({ problem }) => problem).length;
   const waiting = entries.length - stuck;
-  const out = !online || trips.error;
+  const out = !online || closed || trips.error;
   if (stuck)
     return (
       <Link to="/unsent" className="net warn">
@@ -34,11 +37,37 @@ function Net() {
   if (out)
     return (
       <span className="net warn">
-        {online ? "Can't connect" : "No signal"}
+        {!online ? "No signal" : closed ? "Account closed" : "Can't connect"}
         {trips.dataUpdatedAt > 0 && `, as of ${when(trips.dataUpdatedAt)}`}
       </span>
     );
   return <span className="net">All sent</span>;
+}
+
+/** Why nothing is sent or read anew. */
+function Closed() {
+  const queries = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  if (!useClosed()) return null;
+  return (
+    <div className="closed" role="status">
+      <span>
+        <b>Your company's account is closed.</b> What you enter is kept on this phone until it opens again.
+      </span>
+      <button
+        type="button"
+        className="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await queries.refetchQueries({ queryKey: ["me"] });
+          setBusy(false);
+        }}
+      >
+        Check again
+      </button>
+    </div>
+  );
 }
 
 function Saying() {
@@ -91,6 +120,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </strong>
         <Net />
       </header>
+      <Closed />
       <main ref={main} tabIndex={-1}>
         {children}
       </main>

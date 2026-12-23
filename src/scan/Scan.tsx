@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useMe, useTitle } from "../context.js";
 import { type Entry, outbox, type Pages, type Receipt } from "../outbox.js";
-import { say } from "../shell/said.js";
+import { saySending } from "../shell/said.js";
 import { dayOf } from "../time.js";
 import { kindOf } from "../trips/model.js";
 import { useTrip, useTrips } from "../trips/queries.js";
@@ -149,7 +149,7 @@ function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: (id: s
           )
           .then(({ id }) => {
             sent(id);
-            say(navigator.onLine ? `Sending ${made.label}` : "Saved, sends when you have signal");
+            saySending(`Sending ${made.label}`);
             go(
               receipt ? "/pay?show=receipts" : place ? `/trips/${place.trip.id}/stops/${place.stop.id}` : "/",
             );

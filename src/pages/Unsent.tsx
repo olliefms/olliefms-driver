@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { useClosed } from "../closed.js";
 import { useApp, useEntries, useMe, useOnline, useTitle } from "../context.js";
 import { keepInspection, keptInspection, photosOf } from "../inspect/draft.js";
 import { withoutTrailer } from "../inspect/send.js";
@@ -49,7 +50,8 @@ export function entryWords({ what, tripNumber, timezone, undone }: Entry): strin
 export function Unsent() {
   useTitle("Not sent yet");
   const entries = useEntries();
-  const online = useOnline();
+  const closed = useClosed();
+  const online = useOnline() && !closed;
   return (
     <>
       <Back to="/" />
@@ -64,7 +66,7 @@ export function Unsent() {
       ) : (
         <section className="card list" aria-label="Entries">
           {entries.map((entry) => (
-            <Waiting key={entry.id} entry={entry} online={online} />
+            <Waiting key={entry.id} entry={entry} online={online} closed={closed} />
           ))}
         </section>
       )}
@@ -77,7 +79,7 @@ export function Unsent() {
   );
 }
 
-function Waiting({ entry, online }: { entry: Entry; online: boolean }) {
+function Waiting({ entry, online, closed }: { entry: Entry; online: boolean; closed: boolean }) {
   const { client } = useApp().session;
   const me = useMe();
   const go = useNavigate();
@@ -132,7 +134,13 @@ function Waiting({ entry, online }: { entry: Entry; online: boolean }) {
       {problem ? (
         <p className="warn box">{problem}</p>
       ) : (
-        <small>{online ? "Sending" : "Sends when you have signal"}</small>
+        <small>
+          {online
+            ? "Sending"
+            : closed
+              ? "Sends when the account is open again"
+              : "Sends when you have signal"}
+        </small>
       )}
       {stopped && (
         <p className="warn box" role="alert">

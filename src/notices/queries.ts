@@ -2,6 +2,7 @@ import { can } from "@olliefms/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { Me } from "../auth/session.js";
+import { closedNow, onClosed } from "../closed.js";
 import { useApp, useMe } from "../context.js";
 import { MINUTE } from "../time.js";
 import type { Notice } from "./model.js";
@@ -87,7 +88,11 @@ export function useAlertsLive(me: Me) {
       read();
     };
     addEventListener("online", back);
+    const opened = onClosed(() => {
+      if (!closedNow()) back();
+    });
     return () => {
+      opened();
       stopped.abort();
       document.removeEventListener("visibilitychange", turn);
       removeEventListener("online", back);

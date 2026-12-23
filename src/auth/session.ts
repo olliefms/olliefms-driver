@@ -11,6 +11,7 @@ import {
   type TokenSet,
   type TokenStore,
 } from "@olliefms/sdk";
+import { closedIn, setClosed, unlessClosed } from "../closed.js";
 import type { AppConfig } from "../config.js";
 import { forgetInspection } from "../inspect/draft.js";
 import { forgetKept } from "../kept.js";
@@ -120,7 +121,7 @@ export function createSession(config: AppConfig): Session {
   const store = browserTokenStore(tokenKey);
   const auth = refreshingToken({ ...app, store });
   // A browser keeps what the server allows it to, such as a photo of a receipt, past a sign-out.
-  const unkept: typeof fetch = (input, init) => fetch(input, { ...init, cache: "no-store" });
+  const unkept = unlessClosed(config.server, (input, init) => fetch(input, { ...init, cache: "no-store" }));
   const client = createClient({ baseUrl: config.server, auth, fetch: unkept });
   const redirectUri = `${location.origin}${CALLBACK_PATH}`;
   const listeners = new Set<() => void>();
@@ -150,7 +151,7 @@ export function createSession(config: AppConfig): Session {
     if (e.persisted && (signedIn() !== was || signInId() !== current)) location.reload();
   });
 
-  return {
+  const session: Session = {
     client,
     clientNow() {
       const mine = signInId();
@@ -233,6 +234,7 @@ export function createSession(config: AppConfig): Session {
     async readMe() {
       const id = signInId();
       const me = await client.me.get();
+      setClosed(closedIn(me));
       // An answer that comes after a sign-out, or for the last person, is not kept.
       if (id && id === signInId()) localStorage.setItem(meKey, JSON.stringify({ id, me }));
       return me;
@@ -250,4 +252,7 @@ export function createSession(config: AppConfig): Session {
       return () => listeners.delete(listener);
     },
   };
+  // Before anything is sent. The server's next answer has the last word.
+  setClosed(closedIn(session.lastMe()));
+  return session;
 }

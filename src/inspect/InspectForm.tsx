@@ -6,7 +6,7 @@ import { outbox, type Pages } from "../outbox.js";
 import { clearDraft, handOver, readDraft, setDraft, useDraft } from "../scan/draft.js";
 import { PageShots, tooMuch } from "../scan/PageShots.js";
 import { Back, Plain } from "../shell/Shell.js";
-import { say } from "../shell/said.js";
+import { saySending } from "../shell/said.js";
 import { MINUTE, when } from "../time.js";
 import { NoTruck } from "../truck/NoTruck.js";
 import { useTruck } from "../truck/queries.js";
@@ -159,7 +159,7 @@ function Filling(props: {
       if (!next || next.started === draft.started) forgetInspection();
     });
     for (const at of taken.keys()) void handOver(at, safe);
-    say(navigator.onLine ? "Sending" : "Saved, sends when you have signal");
+    saySending();
     go("/truck");
   };
   return (
