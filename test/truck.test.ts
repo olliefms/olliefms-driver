@@ -158,6 +158,9 @@ it("opens the driver's own page for a paper that runs out", () => {
   const notice = { path: "/compliance/records/x", payload: { selfPath: "/me/permit-book" } };
   expect(pageOfNotice(notice)).toBe("/truck/permits");
   expect(pageOfNotice({ path: "/drivers/x", payload: { selfPath: "/me/driver" } })).toBe("/license");
+  // About somebody else, for an owner who drives: it has no page here.
+  expect(pageOfNotice({ path: "/compliance/records/x", payload: {} })).toBeUndefined();
+  expect(pageOfNotice({ path: "/drivers/y", payload: {} })).toBeUndefined();
   expect(pageOfNotice({ path: "/trips/x", payload: {} })).toBe("/trips/x");
 });
 

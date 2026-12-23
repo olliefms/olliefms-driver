@@ -9,7 +9,7 @@ const NAME = "License and medical card";
 /** How long before the end the page points it out, about as long as a renewal takes. */
 const SOON = 60;
 
-/** What the office has on file. The number stays off the screen, and none of it is kept on the phone. */
+/** What the office has on file. The number stays off the screen, and the page isn't kept on the phone. */
 export function License() {
   useTitle(NAME);
   const { client } = useApp().session;
@@ -18,6 +18,7 @@ export function License() {
   const { data, error } = useQuery({
     queryKey: ["license"],
     enabled: allowed,
+    retry: false,
     queryFn: () => client.drivers.getOwn(),
   });
   if (!allowed) return <Plain title="You can't open this">{<p>Ask your administrator.</p>}</Plain>;
