@@ -37,7 +37,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - **Words are short and standard,** and don't explain what the screen shows.
 - **A stop's times are shown on the stop's own clock.**
 - Raise `SHAPE` in `src/kept.ts` when a page needs something that an older kept copy lacks.
-- **Papers and tips have a lane of their own in the outbox,** so a slow upload never holds up an arrival. Their photos are kept
+- **Papers have a lane of their own in the outbox, and tips another,** so a slow upload never holds up an arrival. Their photos are kept
   beside the entry (`pages`), and a paper that takes several requests moves on a step at a time.
 - The server takes no driver's paper that belongs to nothing: link it to a stop, or enter the receipt first.
 - **No money is kept on the phone** but in a receipt that isn't sent yet, and nothing read as one person stays for the next: add new keys to `clear()` in

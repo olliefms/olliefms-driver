@@ -4,7 +4,7 @@ import { store } from "./db.js";
 // What the driver entered and the server doesn't have yet. An entry is written to the browser's database
 // before anything else, so closing the app or losing signal loses nothing. Times go in the order they were
 // made: a departure means nothing before its arrival. Papers go beside them, so that a slow upload holds up no
-// arrival, and with them what is said about a place.
+// arrival, and so does what is said about a place.
 
 export type TimeField = "actualArrival" | "actualDeparture";
 
@@ -33,8 +33,10 @@ type NewTip = Body<"trips.leaveTip">;
 export type TipTopic = NewTip["topic"];
 export type TipAnswer = NonNullable<NewTip["answer"]>;
 
-/** Times and delays go in the order they were made. The rest goes beside them, and can be dropped by itself. */
-export const inOrder = ({ kind }: What): boolean => kind === "time" || kind === "delay";
+const ofTrip = ({ kind }: What): boolean => kind === "time" || kind === "delay";
+const ofPlace = ({ kind }: What): boolean => kind === "tip" || kind === "vote";
+/** Nothing else hangs on it, so it can be dropped by itself. */
+export const byItself = (what: What): boolean => !ofTrip(what);
 
 /** Photos of a paper, kept apart from the entry. */
 export interface Paper {
@@ -147,14 +149,17 @@ const LOCK = "olliefms-driver.outbox";
 interface Lane {
   lock: string;
   takes(entry: Entry): boolean;
+  /** One that can't go now holds up those after it. */
+  ordered: boolean;
   running: boolean;
   again: boolean;
   failures: number;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
-const lane = (lock: string, takes: Lane["takes"]): Lane => ({
+const lane = (lock: string, takes: Lane["takes"], ordered = true): Lane => ({
   lock,
   takes,
+  ordered,
   running: false,
   again: false,
   failures: 0,
@@ -167,8 +172,10 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   let send: Send | undefined;
   let entries: Entry[] = [];
   const lanes = [
-    lane(LOCK, ({ what }) => inOrder(what)),
-    lane(`${LOCK}.papers`, ({ what }) => !inOrder(what)),
+    lane(LOCK, ({ what }) => ofTrip(what)),
+    // In order too: of two answers to the same question, the server keeps the one it hears last.
+    lane(`${LOCK}.tips`, ({ what }) => ofPlace(what)),
+    lane(`${LOCK}.papers`, ({ what }) => what.kind === "paper", false),
   ];
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */
   const loose = new Map<string, Entry>();
@@ -259,7 +266,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
       const outcome = await how(next, async () => loosePages.get(next.id) ?? shelf.pages(next.id));
       if (owner !== mine) return true;
       if (outcome === "later") {
-        if (one === lanes[0]) return false;
+        if (one.ordered) return false;
         later.add(next.id);
         continue;
       }
@@ -375,7 +382,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
           await drop(id);
           return true;
         }
-        if (!inOrder(found.what) && nobodySends) {
+        if (byItself(found.what) && nobodySends) {
           await drop(id);
           return true;
         }

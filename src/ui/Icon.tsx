@@ -6,6 +6,8 @@ const SHAPES = {
   more: "M4 7h16M4 12h16M4 17h16",
   share: "M12 15V3.5M8.5 7 12 3.5 15.5 7M7 10.5H5.5v10h13v-10H17",
   back: "M15 5l-7 7 7 7",
+  open: "M5 9l7 7 7-7",
+  less: "M5 15l7-7 7 7",
 };
 
 export const Icon = ({ name, size = 26 }: { name: keyof typeof SHAPES; size?: number }) => (

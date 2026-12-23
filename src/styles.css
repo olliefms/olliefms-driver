@@ -59,6 +59,12 @@ input {
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
+.shell > header :focus-visible {
+  outline-color: var(--on-nav);
+}
+h2:focus {
+  outline: none;
+}
 .hidden {
   position: absolute;
   width: 1px;
@@ -403,11 +409,18 @@ textarea {
   white-space: pre-line;
 }
 .tip > button[aria-expanded] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
   min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
   text-align: left;
+}
+.tip > button > svg {
+  flex: none;
 }
 .entry {
   display: flex;

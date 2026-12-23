@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useApp, useEntries, useMe, useOnline, useTitle } from "../context.js";
-import { type Entry, inOrder, outbox } from "../outbox.js";
+import { byItself, type Entry, outbox } from "../outbox.js";
 import { readDraft, setDraft } from "../scan/draft.js";
 import { withdraw } from "../scan/withdraw.js";
 import { Back } from "../shell/Shell.js";
@@ -106,7 +106,7 @@ function Waiting({ entry, online }: { entry: Entry; online: boolean }) {
           {stopped}
         </p>
       )}
-      {(problem || !inOrder(what)) && (
+      {(problem || byItself(what)) && (
         <div className="three">
           {problem && (
             <button type="button" className="button" disabled={busy} onClick={() => void outbox.retry(id)}>

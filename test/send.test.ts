@@ -217,8 +217,16 @@ it("sends a rejected receipt back, as it was or with another amount, once", asyn
 });
 
 it("leaves a tip, and not twice when it may have got there days ago", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
   const leaveTip = vi.fn(async () => ({}));
-  const tips = { items: [{ stopIds: ["a"], tips: [{ mine: true, topic: "entrance", text: "Use gate 4" }] }] };
+  const tips = {
+    items: [
+      {
+        stopIds: ["a"],
+        tips: [{ mine: true, topic: "entrance", text: "Use gate 4", answer: null, lastConfirmedAt: T(0) }],
+      },
+    ],
+  };
   const client = { trips: { leaveTip, tips: async () => tips } } as unknown as OllieClient;
   const tip = { kind: "tip", topic: "entrance", answer: null, text: "Use gate 4" } as const;
   expect(await send(client, entry({ what: tip }))).toBe("done");
@@ -228,16 +236,28 @@ it("leaves a tip, and not twice when it may have got there days ago", async () =
     { topic: "entrance", answer: null, text: "Use gate 4" },
     { idempotencyKey: "k" },
   );
-  const old = { tried: true, at: Date.now() - 2 * 86_400_000 };
+  const old = { tried: true, at: Date.parse(T(0)) - 1_000 };
+  vi.setSystemTime(Date.parse(T(0)) + 2 * 86_400_000);
   expect(await send(client, entry({ what: tip, ...old }))).toBe("done");
   expect(leaveTip).toHaveBeenCalledOnce();
-  expect(await send(client, entry({ what: { ...tip, text: "Use gate 5" }, ...old }))).toBe("done");
-  expect(leaveTip).toHaveBeenCalledTimes(2);
+  // Another answer, or the same one again on a later visit, is news.
+  await send(client, entry({ what: { ...tip, answer: "nearby" }, ...old }));
+  await send(client, entry({ what: tip, ...old, at: Date.parse(T(1)) }));
+  expect(leaveTip).toHaveBeenCalledTimes(3);
+  vi.useRealTimers();
 });
 
 it("lets go of a vote on a tip that is gone", async () => {
   const gone = new OllieApiError("trips.voteOnTip", 404, { type: "https://olliefms.org/problems/not-found" });
-  const client = { trips: { voteOnTip: async () => Promise.reject(gone) } } as unknown as OllieClient;
+  let tips = async () => ({ items: [{ stopIds: ["a"], tips: [] as object[] }] });
+  const client = {
+    trips: { voteOnTip: async () => Promise.reject(gone), tips: () => tips() },
+  } as unknown as OllieClient;
   const vote = { kind: "vote", tip: "x", verdict: "confirm", words: "Scale: Yes" } as const;
   expect(await send(client, entry({ what: vote }))).toBe("done");
+  // A trip that went to somebody else is not the same, and the driver hears of it.
+  tips = () => Promise.reject(gone);
+  expect(await send(client, entry({ what: vote }))).toEqual({
+    refused: expect.stringContaining("no longer yours"),
+  });
 });

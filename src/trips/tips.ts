@@ -51,8 +51,12 @@ export const ANSWERS: Partial<Record<TipTopic, TipAnswer[]>> = {
 
 const MONTH = 30 * DAY;
 /** The server takes tips from a driver who was sent there, for a month after. */
-export const mayTell = (trip: Trip, stop: Stop, now = Date.now()): boolean =>
-  !!stop.facility &&
-  (!stop.skipped || !!stop.actualArrival) &&
-  !["planned", "assigned"].includes(trip.status) &&
-  now - Date.parse(stop.actualDeparture ?? stop.actualArrival ?? new Date(now).toISOString()) < MONTH;
+export function mayTell(trip: Trip, stop: Stop, now = Date.now()): boolean {
+  if (!stop.facility || !trip.dispatch || (stop.skipped && !stop.actualArrival)) return false;
+  const left =
+    stop.actualDeparture ??
+    stop.actualArrival ??
+    trip.completion?.completedAt ??
+    trip.cancellation?.cancelledAt;
+  return !left || now - Date.parse(left) < MONTH;
+}

@@ -85,7 +85,7 @@ export function TipForm() {
             value={text}
             maxLength={1000}
             required={!answer}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => setText(e.target.value.trimStart())}
           />
         </label>
       )}
