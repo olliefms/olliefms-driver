@@ -80,7 +80,11 @@ jobs:
           done
           ask 'a;b' /config.json | grep -F '"server":"https://.example.com"'
           curl -s http://127.0.0.1:4174/config.json | grep -F '"server":"https://.example.com"'
-      - run: npx playwright test
+      - run: npx playwright test --repeat-each 12 e2e/zz.spec.ts e2e/trip.spec.ts e2e/truck.spec.ts e2e/papers.spec.ts
+        timeout-minutes: 25
+      - name: What was on the screen when a test failed
+        if: failure()
+        run: find test-results -name error-context.md -exec cat {} + | grep -v '^$' || true
       - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: playwright-report, path: playwright-report }
