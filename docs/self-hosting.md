@@ -11,27 +11,38 @@ address with the office app or live in a folder.
 
 ## 1. Let the server know about the app
 
+In the server's folder, with its own `docker-compose.yml`:
+
 ```sh
-olliefms idp client add --name "OllieFMS Driver" --public --first-party \
+docker compose exec server olliefms idp client add --name "OllieFMS Driver" --public --first-party \
   --redirect-uri https://driver.example.com/callback \
   --post-logout-redirect-uri https://driver.example.com/
 ```
 
-This prints a client id, which is `OLLIEFMS_CLIENT_ID` below. To choose the id
+Without Docker, start at `olliefms`. With Apple's `container`, see the server's
+[macOS guide](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/macos-containers.md).
+
+This prints a client id. Keep it for step 2: sign-in fails without it. To choose the id
 yourself, use the server's `IDP_CLIENTS_FILE`; the app expects `olliefms-driver`
 when you set nothing.
 
-Add the app's address to the server's `CORS_ORIGINS`, after the ones there:
+Add the app's address to `CORS_ORIGINS` in the server's `.env`, after the ones there:
 
 ```sh
 CORS_ORIGINS=https://fleet.example.com,https://driver.example.com
 ```
 
-For alerts, the server needs a contact address for the phones' push services,
+For alerts, the server also needs a contact address for the phones' push services,
 and has to be able to reach them:
 
 ```sh
 VAPID_SUBJECT=mailto:fleet@example.com
+```
+
+The server reads `.env` only when it starts. Run this in its folder to apply both:
+
+```sh
+docker compose up -d
 ```
 
 Google, Apple or Mozilla, whoever made the phone's browser, gets that address
@@ -48,10 +59,13 @@ same two addresses, and set `OLLIEFMS_IDENTITY_PROVIDER` below.
 git clone https://github.com/olliefms/olliefms-driver.git && cd olliefms-driver
 docker build -t olliefms-driver \
   --build-arg APP_SOURCE_URL="https://github.com/olliefms/olliefms-driver/tree/$(git rev-parse HEAD)" .
-docker run -d -p 8080:8080 -e OLLIEFMS_SERVER=https://api.example.com olliefms-driver
+docker run -d -p 8081:8080 -e OLLIEFMS_SERVER=https://api.example.com \
+  -e OLLIEFMS_CLIENT_ID=THE_ID_FROM_STEP_1 olliefms-driver
 ```
 
-Put your reverse proxy, which holds the https certificate, in front of port 8080.
+Put your reverse proxy, which holds the https certificate, in front of port 8081.
+The office app's guide uses 8080, so both can run on one machine; any free port will do.
+With Docker, add `--restart unless-stopped` to have the app back after a reboot.
 With Apple's [`container`](https://github.com/apple/container), write `container`
 for `docker` in both commands.
 
@@ -86,7 +100,7 @@ each at an address of its own. Write `{tenant}` in the setting, and give the app
 wildcard address with the company's name first, such as `*.driver.example.com`:
 
 ```sh
-docker run -d -p 8080:8080 -e 'OLLIEFMS_SERVER=https://{tenant}.example.com' olliefms-driver
+docker run -d -p 8081:8080 -e 'OLLIEFMS_SERVER=https://{tenant}.example.com' olliefms-driver
 ```
 
 `{tenant}` is the first part of the address the driver opened: the app at
@@ -100,7 +114,8 @@ other settings too. For this:
   each host's answers apart.
 - On the server (`d34ebec` or later), set `CORS_ORIGINS=https://{tenant}.driver.example.com`, and list the app in
   `IDP_TENANT_CLIENTS_FILE` with `https://{tenant}.driver.example.com/callback` and
-  `https://{tenant}.driver.example.com/` instead of running the command in step 1.
+  `https://{tenant}.driver.example.com/` instead of running the command in step 1. The command above expects the
+  client id `olliefms-driver` there; for another, set `OLLIEFMS_CLIENT_ID`.
 - Use a domain of your own, where nobody else can add names.
 
 Sign-ins, alerts and everything kept on the phone belong to one company's address. Someone who drives
@@ -119,7 +134,7 @@ Run `npm ci && npm run build` with Node 22 or newer, serve `dist/`, and replace
 `dist/config.json` with your settings:
 
 ```json
-{ "server": "https://api.example.com", "clientId": "olliefms-driver" }
+{ "server": "https://api.example.com", "clientId": "THE_ID_FROM_STEP_1" }
 ```
 
 Your web server must also do what the [Caddyfile](../Caddyfile) does: answer any
@@ -161,7 +176,8 @@ Send drivers the app's address. It takes them through three steps:
   usually well under 1 MB a page. PDFs chosen from the phone go as they are. The server's
   `DOCUMENT_MAX_MB` limits one paper with all its pages (the app itself stops at
   25 MB and 50 pages), and a reverse proxy in
-  front of the server has to let that much through. Papers not sent yet are kept
+  front of the server has to let that much through. If you use the server's own
+  `Caddyfile` and it says `max_size 1MiB`, raise that to `30MiB` and run `docker compose restart proxy`. Papers not sent yet are kept
   on the phone with the other entries. A driver can remove a paper for a day.
 - **Receipts** become expenses for the office to review. The server finds the truck and
   the trip by the time of entry. It finds neither for a receipt with an earlier date,
@@ -230,6 +246,7 @@ Send drivers the app's address. It takes them through three steps:
 | What you see                                     | Likely cause                                                              |
 | ------------------------------------------------ | ------------------------------------------------------------------------- |
 | "The sign-in page could not be opened"           | The server can't be reached, or the app's address isn't in `CORS_ORIGINS` |
+| "The application that sent you here is not known to this server." | `OLLIEFMS_CLIENT_ID` isn't the client id from step 1 |
 | The server says the redirect address isn't valid | It isn't exactly the app's address followed by `/callback`                |
 | "Your company hasn't turned phone alerts on."    | `VAPID_SUBJECT` isn't set on the server                                   |
 | "This app is for drivers"                        | The account isn't linked to a driver record                               |

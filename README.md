@@ -13,7 +13,7 @@ follows each receipt to its approval, and shows pay statements. Drivers fill in 
 inspection reports (DVIRs) for their truck and trailers. It works without signal and sends
 what was entered later. It never tracks the driver's location.
 
-**Status:** early. It hasn't been used on a real phone yet.
+**Status:** early. It is on trial on an Android phone, in Chrome. It hasn't been tried on an iPhone yet.
 
 - [Host it yourself](docs/self-hosting.md)
 - [Work on it](CONTRIBUTING.md)
