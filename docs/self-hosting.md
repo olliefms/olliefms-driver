@@ -9,6 +9,18 @@ https address for the app alone, such as `https://driver.example.com`. Phones
 install the app, and show its alerts, only over https. It can't share an
 address with the office app or live in a folder.
 
+The server needs an https address too, such as `https://api.example.com`, from your
+reverse proxy, and its `.env` has to name it, or sign-in can't work:
+
+```sh
+PUBLIC_BASE_URL=https://api.example.com
+RP_ID=api.example.com
+```
+
+On a server that people already use, read
+[Changing the server's address](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/changing-address.md)
+before you change these.
+
 ## 1. Let the server know about the app
 
 In the server's folder, with its own `docker-compose.yml`:
@@ -39,11 +51,14 @@ and has to be able to reach them:
 VAPID_SUBJECT=mailto:fleet@example.com
 ```
 
-The server reads `.env` only when it starts. Run this in its folder to apply both:
+The server reads `.env` only when it starts. Run this in its folder to apply the changes:
 
 ```sh
 docker compose up -d
 ```
+
+Without Docker, restart the server. With Apple's `container`, run
+`opossum -f compose.macos.yml up`.
 
 Google, Apple or Mozilla, whoever made the phone's browser, gets that address
 and carries each alert, encrypted so that only the phone can read it. See the
@@ -55,6 +70,8 @@ same two addresses, and set `OLLIEFMS_IDENTITY_PROVIDER` below.
 
 ## 2. Run the app
 
+In another folder, not the server's:
+
 ```sh
 git clone https://github.com/olliefms/olliefms-driver.git && cd olliefms-driver
 docker build -t olliefms-driver \
@@ -65,7 +82,7 @@ docker run -d -p 8081:8080 -e OLLIEFMS_SERVER=https://api.example.com \
 
 Put your reverse proxy, which holds the https certificate, in front of port 8081.
 The office app's guide uses 8080, so both can run on one machine; any free port will do.
-With Docker, add `--restart unless-stopped` to have the app back after a reboot.
+With Docker, write `docker run -d --restart unless-stopped` and the rest, to have the app back after a reboot.
 With Apple's [`container`](https://github.com/apple/container), write `container`
 for `docker` in both commands.
 
@@ -243,10 +260,10 @@ Send drivers the app's address. It takes them through three steps:
   The app keeps nothing about pay on the phone, except receipts that aren't sent yet.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.
 
-| What you see                                     | Likely cause                                                              |
-| ------------------------------------------------ | ------------------------------------------------------------------------- |
-| "The sign-in page could not be opened"           | The server can't be reached, or the app's address isn't in `CORS_ORIGINS` |
-| "The application that sent you here is not known to this server." | `OLLIEFMS_CLIENT_ID` isn't the client id from step 1 |
-| The server says the redirect address isn't valid | It isn't exactly the app's address followed by `/callback`                |
-| "Your company hasn't turned phone alerts on."    | `VAPID_SUBJECT` isn't set on the server                                   |
-| "This app is for drivers"                        | The account isn't linked to a driver record                               |
+| What you see                                                      | Likely cause                                                                                                                 |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| "The sign-in page could not be opened"                            | The server can't be reached, the app's address isn't in its `CORS_ORIGINS`, or its `PUBLIC_BASE_URL` isn't its https address |
+| "The application that sent you here is not known to this server." | `OLLIEFMS_CLIENT_ID` isn't the client id from step 1                                                                         |
+| The server says the redirect address isn't valid                  | It isn't exactly the app's address followed by `/callback`                                                                   |
+| "Your company hasn't turned phone alerts on."                     | `VAPID_SUBJECT` isn't set on the server                                                                                      |
+| "This app is for drivers"                                         | The account isn't linked to a driver record                                                                                  |
