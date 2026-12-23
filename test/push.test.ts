@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { OllieClient } from "@olliefms/sdk";
 import { expect, it, vi } from "vitest";
 import { arrived, type Notice } from "../src/notices/model.js";
-import { dropPush, keepPush, noted, PUSH_KEY, setNoted } from "../src/notices/push.js";
+import { dropLeft, dropPush, keepPush, noted, PUSH_KEY, setNoted } from "../src/notices/push.js";
 
 /** Presses an alert with the app closed, and gives the address it opens. */
 async function pressed(data: object): Promise<string> {
@@ -118,6 +118,17 @@ it("stops the alerts of the person before", async () => {
   await keepPush(client, "me");
   expect(at.browser).toBeUndefined();
   expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+});
+
+it("clears what a sign-out left behind, but not the alerts of a sign-in that ended by itself", async () => {
+  const { at } = phone();
+  localStorage.setItem(PUSH_KEY, "me");
+  at.browser = "old";
+  await dropLeft();
+  expect(at.browser).toBe("old");
+  localStorage.removeItem(PUSH_KEY);
+  await dropLeft();
+  expect(at.browser).toBeUndefined();
 });
 
 it("never goes back to an older alert as the last one dealt with", () => {

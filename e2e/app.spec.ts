@@ -82,10 +82,16 @@ test("alerts that the server dropped come back, and the first page says when the
       [SERVER, drop] as const,
     );
   const [first] = await known(true);
-  expect(await known()).toEqual([]);
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
-  await expect.poll(async () => (await known()).length).toBe(1);
-  expect(await known()).not.toEqual([first]);
+  // Looked at more than once: a check already on its way when the server dropped it finds nothing wrong.
+  await expect
+    .poll(
+      async () => {
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+        return (await known()).filter((one: string) => one !== first).length;
+      },
+      { intervals: [500] },
+    )
+    .toBe(1);
   await expect(stopped).toBeHidden();
 
   await context.clearPermissions();

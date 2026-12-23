@@ -137,6 +137,11 @@ export async function dropPush(client?: OllieClient): Promise<void> {
   await Promise.race([work(), late()]).catch(() => {});
 }
 
+/** With nobody signed in: a sign-out cut short may have left the last person's alerts on. */
+export async function dropLeft() {
+  if (!localStorage.getItem(PUSH_KEY)) await dropPush();
+}
+
 /** When an alert last reached this phone, as public/push.js noted it. */
 export async function lastCame(): Promise<number | undefined> {
   const kept = await globalThis.caches?.match("/last-alert").catch(() => undefined);
