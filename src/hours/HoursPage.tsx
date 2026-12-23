@@ -18,9 +18,9 @@ export function HoursPage() {
   useTitle("Hours");
   const me = useMe();
   const now = useNow();
-  const { hours, unusable, known, error } = useHours();
+  const { hours, waiting, unusable, known, error } = useHours();
   const { current } = useTrips();
-  const plan = usePlan(current).data;
+  const { data: plan, error: unplanned, dataUpdatedAt } = usePlan(current);
   if (!can(me, "hos.available"))
     return <Plain title="You can't open this">{<p>Ask your administrator.</p>}</Plain>;
   if (!known && !hours)
@@ -50,8 +50,10 @@ export function HoursPage() {
             ))}
             <div>
               <dt>Entered</dt>
-              <dd>{STATUS[hours.status]}</dd>
-              <small>{when(hours.asOf, undefined, now)}</small>
+              <dd>
+                {STATUS[hours.status]}
+                <small>{when(hours.asOf, undefined, now)}</small>
+              </dd>
             </div>
           </dl>
           {!isFresh(hours, now) && <p className="warn">As of {when(hours.at, undefined, now)}.</p>}
@@ -64,7 +66,12 @@ export function HoursPage() {
           {hours ? "Update" : "Enter hours"}
         </Link>
       )}
-      {plan && current && <Planned plan={plan} trip={current} />}
+      {current && !waiting && plan && <Planned plan={plan} trip={current} at={dataUpdatedAt} />}
+      {current && !waiting && !plan && unplanned && (
+        <p className="card">
+          Trip {current.tripNumber} can't be planned. {unplanned.message}
+        </p>
+      )}
     </>
   );
 }
@@ -75,13 +82,16 @@ const VERDICT: Record<Plan["verdict"], string> = {
   unknown: "Not sure",
 };
 
-function Planned({ plan, trip }: { plan: Plan; trip: Trip }) {
+function Planned({ plan, trip, at }: { plan: Plan; trip: Trip; at: number }) {
   const now = useNow();
   const ahead = aheadOf(plan, trip.stops ?? []);
-  const moved = plan.warnings.some(({ code }) => code === "truck_moved");
+  // On a team, or after an earlier trip, it may be about somebody else, and the server says whom.
+  const mine = plan.drivers.length === 1 && !plan.after.length;
+  const moved = mine && plan.warnings.some(({ code }) => code === "truck_moved");
   return (
     <section className="card list" aria-labelledby="plan">
       <h2 id="plan">Plan for trip {trip.tripNumber}</h2>
+      {!isFresh({ at }, now) && <p className="warn">As of {when(at, undefined, now)}.</p>}
       {moved && <p className="warn">Your truck has moved since you entered your hours. Update them.</p>}
       <div className="row">
         <b className={plan.verdict === "on_time" ? "good" : "warn"}>{VERDICT[plan.verdict]}</b>
@@ -100,7 +110,7 @@ function Planned({ plan, trip }: { plan: Plan; trip: Trip }) {
         </div>
       ))}
       {plan.warnings
-        .filter(({ code }) => code !== "truck_moved")
+        .filter(({ code }) => !moved || code !== "truck_moved")
         .map(({ code, message }) => (
           <p key={`${code} ${message}`} className="warn">
             {message}
@@ -124,7 +134,10 @@ export function HoursRow() {
       <Link className="row" to="/hours">
         <b>Hours</b>
         {hours ? (
-          <span className={isFresh(hours, now) ? undefined : "dim"}>{duration(hours.drive)} drive</span>
+          <span>
+            {duration(hours.drive)} drive
+            {!isFresh(hours, now) && <small>As of {when(hours.at, undefined, now)}</small>}
+          </span>
         ) : (
           <span className="warn">Update them</span>
         )}

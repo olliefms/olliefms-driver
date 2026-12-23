@@ -65,7 +65,7 @@ export type TipAnswer = NonNullable<NewTip["answer"]>;
 
 const ofTrip = ({ kind }: What): boolean => kind === "time" || kind === "delay";
 const ofPlace = ({ kind }: What): boolean => kind === "tip" || kind === "vote";
-const ofTruck = ({ kind }: What): boolean => ["hook", "drop", "defect", "seen", "hours"].includes(kind);
+const ofTruck = ({ kind }: What): boolean => ["hook", "drop", "defect", "seen"].includes(kind);
 /** Nothing else hangs on it, so it can be dropped by itself. */
 export const byItself = (what: What): boolean => !ofTrip(what);
 
@@ -209,6 +209,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     // In order too: of two answers to the same question, the server keeps the one it hears last.
     lane(`${LOCK}.tips`, ({ what }) => ofPlace(what)),
     lane(`${LOCK}.truck`, ({ what }) => ofTruck(what)),
+    lane(`${LOCK}.hours`, ({ what }) => what.kind === "hours"),
     lane(`${LOCK}.papers`, ({ what }) => what.kind === "paper", false),
   ];
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */

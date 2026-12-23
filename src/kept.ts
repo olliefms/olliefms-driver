@@ -4,7 +4,7 @@ import type { Notice } from "./notices/model.js";
 import { DAY } from "./time.js";
 
 // What stays in the browser for opening the app with no signal: the driver's trips with their stops, what
-// other drivers said about those stops, the truck with its permit book, and the alerts. Nothing about money.
+// other drivers said about those stops, the truck with its permit book, the hours left, and the alerts. Nothing about money.
 
 const KEPT = [
   "trips/open",

@@ -39,9 +39,11 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - **Words are short and standard,** and don't explain what the screen shows.
 - **A stop's times are shown on the stop's own clock.**
 - Raise `SHAPE` in `src/kept.ts` when a page needs something that an older kept copy lacks.
-- **Papers have a lane of their own in the outbox, and so do tips and what is done to the truck,** so a slow upload never holds up an arrival. Their photos are kept
+- **Papers have a lane of their own in the outbox, and so do tips, hours and what is done to the truck,** so a slow upload never holds up an arrival. Their photos are kept
   beside the entry (`pages`), and a paper that takes several requests moves on a step at a time.
 - The server takes no driver's paper that belongs to nothing: link it to a stop, or enter the receipt first.
+- **Hours never say more than the log did.** "Since" is never filled in for the driver, since an old rest carried over makes a tired
+  driver look rested; hours typed over 15 minutes before Save are asked for again; and the plan is hidden while hours wait to be sent.
 - **No money is kept on the phone** but in a receipt that isn't sent yet, and nothing read as one person stays for the next: add new keys to `clear()` in
   `session.ts`. The two that outlast a sign-in that ended by itself, the outbox and `seen.ts`, know whose they are.
 - **Nothing the server sends stays in the browser's own cache:** both clients in `session.ts` fetch with `no-store`.

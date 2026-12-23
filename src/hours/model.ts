@@ -15,8 +15,8 @@ export const STATUS: Record<Status, string> = {
 };
 export const isResting = (status: Status): boolean => status === "off_duty" || status === "sleeper";
 
-/** The most each clock can hold: 11, 14 and 70 hours. */
-export const MOST = { drive: 660, shift: 840, cycle: 4_200 };
+/** The most each clock can hold: 11, 14 and 70 hours, and 8 to the next break. */
+export const MOST = { drive: 660, shift: 840, cycle: 4_200, break: 480 };
 
 /** What a driver has left, as the page shows it. Minutes. */
 export interface Hours {
@@ -31,10 +31,11 @@ export interface Hours {
   at: number;
 }
 
-/** The hours last entered, where one that waits is newer than the server's. */
+/** The newest hours entered: the server's, or some that wait to be sent. */
 export function hoursOf(left: Left | undefined, readAt: number, entries: Entry[]): Hours | undefined {
   const waiting = entries.findLast(({ what, problem }) => what.kind === "hours" && !problem)?.what;
-  if (waiting?.kind === "hours") {
+  const known = left?.entered ? Date.parse(left.entered.asOf) : 0;
+  if (waiting?.kind === "hours" && Date.parse(waiting.hours.asOf) >= known) {
     const { status, driveMinutes, windowMinutes, cycleMinutes, asOf, restingSince } = waiting.hours;
     return {
       status,
@@ -60,8 +61,11 @@ export function hoursOf(left: Left | undefined, readAt: number, entries: Entry[]
   };
 }
 
+/** Figures older than this are not to be planned with unseen. */
+export const LASTS = 15 * MINUTE;
+
 /** Without signal the figures stop counting, and soon say more than there is. */
-export const isFresh = ({ at }: Hours, now: number): boolean => now - at < 15 * MINUTE;
+export const isFresh = ({ at }: Pick<Hours, "at">, now: number): boolean => Math.abs(now - at) < LASTS;
 
 /** "6" hours and "45" minutes as 405, or undefined where they are no such time within the clock. */
 export function minutesOf(hours: string, minutes: string, most: number): number | undefined {
@@ -75,6 +79,7 @@ const RESTS: Partial<Record<Plan["events"][number]["type"], string>> = {
   rest: "10 h rest",
   split_rest: "Split rest",
   restart: "34 h restart",
+  recap: "Wait for cycle hours",
 };
 /** The breaks, rests and stops ahead in a plan, in the order they come. A stop's time is on the stop's own clock. */
 export function aheadOf({ events, stops }: Plan, zones: { id: string; timezone: string }[]) {

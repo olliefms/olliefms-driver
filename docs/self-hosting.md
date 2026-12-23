@@ -115,8 +115,8 @@ Send drivers the app's address. It takes them through three steps:
 ## What to know
 
 - **No signal.** The app opens without a connection and shows the trips, stop
-  details, driver tips and alerts it last read, up to seven days old. Arrivals,
-  departures, delay reports and scanned papers are kept on the phone and sent when the app is
+  details, driver tips, hours left and alerts it last read, up to seven days old. Arrivals,
+  departures, delay reports, hours and scanned papers are kept on the phone and sent when the app is
   open and has a connection, each with the time the driver pressed the button. A
   phone doesn't let a closed web app send them. The top of the screen says how
   many are waiting. One limit: a trip that starts by itself when the last one ends

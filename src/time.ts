@@ -28,11 +28,14 @@ export function clock(iso: string | number, timeZone = here): string {
   const at = new Date(iso);
   const time = part(at, { timeZone, hour: "numeric", minute: "2-digit" }).toLowerCase();
   if (wall(at, timeZone) === wall(at, here)) return time;
-  const zone = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
-    .formatToParts(at)
-    .find((p) => p.type === "timeZoneName")?.value;
-  return `${time} ${zone}`;
+  return `${time} ${zoneName(at, timeZone)}`;
 }
+
+/** "CST" */
+export const zoneName = (at: Date | number, timeZone = here): string =>
+  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+    .formatToParts(at)
+    .find((p) => p.type === "timeZoneName")?.value ?? timeZone;
 
 /** The calendar day of a moment in a zone, as YYYY-MM-DD. */
 export const dayOf = (at: string | number, timeZone = here): string =>
@@ -95,4 +98,11 @@ export function momentOf(day: string, time: string, timeZone: string): number {
   // Twice, because the first guess can fall on the other side of a clock change.
   for (let i = 0; i < 2; i += 1) at += shown - Date.parse(`${boxValue(at, timeZone)}Z`);
   return at;
+}
+
+/** The last time before now that a zone's clock showed it: twice in the night the clocks go back. */
+export function lastMomentOf(day: string, time: string, timeZone: string, now = Date.now()): number {
+  const first = momentOf(day, time, timeZone);
+  const second = first + HOUR;
+  return second <= now && boxValue(second, timeZone) === `${day}T${time}` ? second : first;
 }

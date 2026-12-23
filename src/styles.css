@@ -275,7 +275,8 @@ details.dim {
   padding: 12px 0;
 }
 summary {
-  min-height: 32px;
+  min-height: 44px;
+  align-content: center;
 }
 .box {
   padding: 10px 12px;
@@ -510,6 +511,16 @@ textarea {
   font-size: 2.75rem;
   font-weight: 800;
   text-align: center;
+}
+.beside {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+.facts dd > small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 400;
 }
 .left {
   display: grid;

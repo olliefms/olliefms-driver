@@ -1,5 +1,6 @@
-import { OllieApiError, type OllieClient } from "@olliefms/sdk";
+import { OllieApiError, type OllieClient, type Result } from "@olliefms/sdk";
 import type { QueryClient } from "@tanstack/react-query";
+import type { Left } from "./hours/model.js";
 import type { Entry, Outcome, Pages, Paper } from "./outbox.js";
 import { plain } from "./problem.js";
 import { refused } from "./save.js";
@@ -20,6 +21,25 @@ async function show(queries: QueryClient, trip: Trip) {
   queries.setQueryData(["trips", "one", trip.id], trip);
   queries.setQueryData<Trip[]>(["trips", "open"], (was) =>
     was?.map((one) => (one.id === trip.id ? trip : one)),
+  );
+}
+
+/** Until the server is asked again, what it was just given is what is left. Not over newer hours from elsewhere. */
+function showHours(queries: QueryClient, entered: Result<"hos.hours.create">) {
+  const { asOf, driverId, driveMinutes, windowMinutes, cycleMinutes } = entered;
+  const was = queries.getQueryData<Left | null>(["hours", "left"]);
+  if (was?.entered && Date.parse(was.entered.asOf) > Date.parse(asOf)) return;
+  const breakMinutes = entered.breakMinutes ?? 0;
+  const drivableMinutes = Math.min(driveMinutes, windowMinutes, cycleMinutes, breakMinutes);
+  queries.setQueryData<Left>(
+    ["hours", "left"],
+    {
+      driver: was?.driver ?? { id: driverId, name: "" },
+      entered,
+      now: { driveMinutes, windowMinutes, cycleMinutes, breakMinutes, drivableMinutes },
+      unusable: null,
+    },
+    { updatedAt: Date.parse(asOf) },
   );
 }
 
@@ -143,8 +163,10 @@ export async function sendEntry(
       return outcome;
     }
     if (what.kind === "hours") {
-      await client.hos.hours.create(what.hours, { idempotencyKey });
-      await queries.invalidateQueries({ queryKey: ["hours"] });
+      showHours(queries, await client.hos.hours.create(what.hours, { idempotencyKey }));
+      // The entry doesn't wait for these, and with no signal by now they may never come.
+      queries.invalidateQueries({ queryKey: ["hours", "left"] });
+      queries.resetQueries({ queryKey: ["hours", "plan"] });
       return "done";
     }
     if (isOfTruck(what)) {
@@ -220,6 +242,8 @@ export async function sendEntry(
       );
     }
     queries.invalidateQueries({ queryKey: ["trips"] });
+    // A stop reached or left says something about a rest.
+    queries.invalidateQueries({ queryKey: ["hours"] });
     return "done";
   } catch (e) {
     const missing = e instanceof OllieApiError && (e.status === 404 || e.code === "not-found");
@@ -242,6 +266,8 @@ export async function sendEntry(
     // A sign-in that ended is no answer about the entry.
     if (e instanceof Error && refused(e) && !(e instanceof OllieApiError && e.status === 401)) {
       queries.invalidateQueries({ queryKey: ["trips"] });
+      const limit = what.kind === "hours" && /limit is (\d+) minutes/.exec(e.message)?.[1];
+      if (limit) return { refused: `Your company's cycle is ${Number(limit) / 60} hours. Enter them again.` };
       return { refused: plain(e) };
     }
     return "later";
