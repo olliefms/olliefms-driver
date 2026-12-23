@@ -10,6 +10,8 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import type { Me } from "./auth/session.js";
 import { AppContext, type App as Install, MeContext, useApp } from "./context.js";
+import { EnterHours } from "./hours/EnterHours.js";
+import { HoursPage } from "./hours/HoursPage.js";
 import { bringBack, keepCopy } from "./kept.js";
 import { Alerts, OpenAlert, useOpened } from "./notices/Alerts.js";
 import { AskForAlerts, useAsksForAlerts } from "./notices/AskForAlerts.js";
@@ -132,6 +134,8 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
           <Route path="/truck/defect" element={<DefectForm />} />
           <Route path="/truck/permits" element={<PermitBook />} />
           <Route path="/truck/permits/:permit" element={<PermitPage />} />
+          <Route path="/hours" element={<HoursPage />} />
+          <Route path="/hours/enter" element={<EnterHours />} />
           <Route path="/scan" element={<Scan />} />
           <Route path="/papers/:paper" element={<PaperPage />} />
           <Route path="/pay" element={<Pay />} />

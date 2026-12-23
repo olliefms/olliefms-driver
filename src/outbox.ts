@@ -49,6 +49,8 @@ export type What =
     }
   /** The driver has seen a defect somebody reported. */
   | { kind: "seen"; defect: string; words: string }
+  /** What is left on the driver's log, for planning. */
+  | { kind: "hours"; hours: Body<"hos.hours.create"> & { asOf: string } }
   | Paper;
 
 /** How the server is told which trailer. */
@@ -207,6 +209,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     // In order too: of two answers to the same question, the server keeps the one it hears last.
     lane(`${LOCK}.tips`, ({ what }) => ofPlace(what)),
     lane(`${LOCK}.truck`, ({ what }) => ofTruck(what)),
+    lane(`${LOCK}.hours`, ({ what }) => what.kind === "hours"),
     lane(`${LOCK}.papers`, ({ what }) => what.kind === "paper", false),
   ];
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */

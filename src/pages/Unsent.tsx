@@ -5,7 +5,7 @@ import { byItself, type Entry, outbox } from "../outbox.js";
 import { readDraft, setDraft } from "../scan/draft.js";
 import { withdraw } from "../scan/withdraw.js";
 import { Back } from "../shell/Shell.js";
-import { when } from "../time.js";
+import { duration, when } from "../time.js";
 import { answerOf, TOPIC } from "../trips/tips.js";
 import { money } from "../ui/money.js";
 import { Sure } from "../ui/Sure.js";
@@ -31,6 +31,7 @@ export function entryWords({ what, timezone, undone }: Entry): string {
   if (what.kind === "drop") return `Drop ${what.unit}`;
   if (what.kind === "defect") return `Defect, ${what.unit}: ${what.description}`;
   if (what.kind === "seen") return `Seen: ${what.words}`;
+  if (what.kind === "hours") return `Hours, ${duration(what.hours.driveMinutes)} drive`;
   const name = what.field === "actualArrival" ? "Arrived" : "Departed";
   if (undone && what.to) return `Undo: ${name.toLowerCase()} ${when(what.to, timezone)}`;
   return what.to ? `${name} ${when(what.to, timezone)}` : `${name}: cleared`;

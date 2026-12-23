@@ -30,6 +30,11 @@ export function More() {
             <b>Truck and permit book</b>
           </Link>
         )}
+        {can(me, "hos.available") && (
+          <Link className="row" to="/hours">
+            <b>Hours</b>
+          </Link>
+        )}
         <Link className="row" to="/trips/past">
           <b>Past trips</b>
         </Link>
