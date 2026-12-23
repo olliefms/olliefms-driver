@@ -188,6 +188,8 @@ export type Send = (entry: Entry, pages: () => Promise<Pages | undefined>) => Pr
 export interface Shelf {
   /** Everybody's. Undefined when the browser can't say, which is not the same as none. */
   all(): Promise<Entry[] | undefined>;
+  /** Those it may not have written yet, known at once and also where it can't say. */
+  noted?(): Entry[];
   /** False when it could not be written down. Pages are given once, with the new entry. */
   put(entry: Entry, pages?: Pages): Promise<boolean>;
   /** Throws when the browser can't say. */
@@ -254,7 +256,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */
   const loose = new Map<string, Entry>();
   const loosePages = new Map<string, Pages>();
-  /** Those of them that the browser had its chance to write, and didn't. */
+  /** Those of them that are lost if the app closes now: with photos, or that the browser couldn't write. */
   const unwritten = new Set<string>();
   /** Done with, though the browser couldn't take them off its shelf. */
   const gone = new Set<string>();
@@ -267,13 +269,26 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     for (const listener of listeners) listener();
   };
   const tellOthers = () => channel?.postMessage("changed");
+  const everything = async (): Promise<Entry[]> => {
+    const all = await shelf.all();
+    if (all) return all;
+    // A phone just back from sleep may not answer. What was there still is.
+    return [...new Map([...entries, ...(shelf.noted?.() ?? [])].map((entry) => [entry.id, entry])).values()];
+  };
+  /** Goes up with every change to an entry, when it is made and when it is written. */
+  let changes = 0;
   const read = async () => {
     const mine = owner;
     if (!mine) return show([]);
-    const all = await shelf.all();
-    if (owner !== mine) return;
-    // A phone just back from sleep may not answer. What was there still is.
-    const rows = new Map((all ?? entries).map((entry) => [entry.id, entry]));
+    let all: Entry[];
+    let seen: number;
+    do {
+      seen = changes;
+      all = await everything();
+      if (owner !== mine) return;
+      // What was read before a change must not be shown after it.
+    } while (seen !== changes);
+    const rows = new Map(all.map((entry) => [entry.id, entry]));
     // What could not be written is newer than what was.
     for (const [id, entry] of loose) rows.set(id, entry);
     show(
@@ -297,24 +312,27 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   };
   /** An entry as it is now, which another tab may have changed or sent. */
   const current = async (id: string) =>
-    gone.has(id)
-      ? undefined
-      : (loose.get(id) ?? ((await shelf.all()) ?? entries).find((entry) => entry.id === id));
+    gone.has(id) ? undefined : (loose.get(id) ?? (await everything()).find((entry) => entry.id === id));
   const change = async (id: string, part: Partial<Entry>) => {
     const found = await current(id);
     if (!found) return undefined;
     const next = { ...found, ...part };
+    changes++;
     show(entries.map((entry) => (entry.id === id ? next : entry)));
     await put(next);
+    changes++;
     tellOthers();
     return next;
   };
   const drop = async (id: string) => {
     gone.add(id);
     settled(id);
+    changes++;
     show(entries.filter((entry) => entry.id !== id));
     if (await shelf.remove(id)) gone.delete(id);
-    tellOthers();
+    changes++;
+    // Another tab may have it, where the browser couldn't write it down.
+    channel?.postMessage({ gone: id });
   };
 
   const run = async (one: Lane) => {
@@ -393,7 +411,13 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     if (owner && send) await Promise.all(lanes.map(flushLane));
   };
 
-  channel?.addEventListener("message", () => void read());
+  channel?.addEventListener("message", ({ data }) => {
+    if (data?.gone && loose.has(data.gone)) {
+      gone.add(data.gone);
+      settled(data.gone);
+    }
+    void read();
+  });
   globalThis.addEventListener?.("online", () => void flush());
   globalThis.document?.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void flush();
@@ -435,10 +459,16 @@ export function createOutbox(shelf: Shelf = browserShelf) {
         // Two in the same moment keep their order.
         at: Math.max(Date.now(), (entries.at(-1)?.at ?? 0) + 1),
       };
-      show([...entries, made]);
       loose.set(made.id, made);
-      if (pages) loosePages.set(made.id, pages);
+      if (pages?.length) {
+        loosePages.set(made.id, pages);
+        unwritten.add(made.id);
+      }
+      changes++;
+      show([...entries, made]);
       await put(made);
+      changes++;
+      if (pages?.length) show([...entries]); // it is safe now
       tellOthers();
       void flush();
       return made;
@@ -509,10 +539,10 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     },
     flush,
     /** How many a person has waiting, also where they can't be shown or sent. */
-    count: async (who: string) => ((await shelf.all()) ?? entries).filter((one) => one.owner === who).length,
+    count: async (who: string) => (await everything()).filter((one) => one.owner === who).length,
     /** Throws away everything a person has waiting, or everybody's where it isn't known who is leaving. */
     async clear(who = owner) {
-      const all = [...((await shelf.all()) ?? entries), ...loose.values()];
+      const all = [...(await everything()), ...loose.values()];
       for (const { id, owner } of all) if (!who || owner === who) await drop(id);
     },
   };

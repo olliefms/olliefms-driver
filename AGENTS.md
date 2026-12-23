@@ -28,7 +28,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 
 - **Nothing a driver enters is lost silently.** Every change goes through the outbox, which writes it down before
   it is sent. The browser's database answers late, so `src/noted.ts` notes it in localStorage first, before the
-  screen says that it waits to be sent. The server's refusal is shown, and stays until the driver deals with it.
+  screen says that it waits to be sent. One with photos can't be noted: the menu says "keep the app open" until it is written. The server's refusal is shown, and stays until the driver deals with it.
 - **An entry is sent once, in order, and only as the person who made it.** It keeps its idempotency key until the
   server refuses it. The trip is read before each time is
   sent, so it never overwrites one that a person entered meanwhile, unless the driver has seen it and insists.

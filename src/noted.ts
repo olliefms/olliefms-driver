@@ -1,8 +1,10 @@
 import type { Entry, Shelf } from "./outbox.js";
 
 // The browser's database answers later, and an app closed before it has loses what it was told. So what is done to
-// an entry is first noted in localStorage, which is written before the screen changes. The note goes once the
-// database has it.
+// an entry is first noted in localStorage, before the screen changes. The note goes once the database has it.
+// A page that is closed or put away is covered. A browser that is itself killed may not have its last seconds of
+// localStorage on disk: then the note is lost, or one already cleared is back. So an entry found in a note when the app
+// starts counts as sent before, and the server is asked first.
 
 const NOTE = "olliefms-driver.noted:";
 /** Instead of an entry: it was taken off. */
@@ -22,28 +24,54 @@ function notes(): Map<string, string> {
 const same = (a: Map<string, string>, b: Map<string, string>) =>
   a.size === b.size && [...a].every(([id, text]) => b.get(id) === text);
 
-function note(id: string, text: string) {
+/** Gives what to do once the database has it. */
+function note(id: string, text: string): () => void {
+  const key = NOTE + id;
+  let there: string | null = text;
   try {
-    localStorage.setItem(NOTE + id, text);
+    localStorage.setItem(key, text);
   } catch {
-    // No room. An older note would be taken for the truth.
-    localStorage.removeItem(NOTE + id);
+    // No room. The older note, if any, is all there is until the database has the newer.
+    there = localStorage.getItem(key);
   }
+  return () => {
+    // Unless something newer was noted meanwhile, here or in another tab.
+    if (localStorage.getItem(key) === there) localStorage.removeItem(key);
+  };
 }
-/** Unless something newer was noted meanwhile, here or in another tab. */
-function done(id: string, text: string) {
-  if (localStorage.getItem(NOTE + id) === text) localStorage.removeItem(NOTE + id);
+/** The entry in a note. None in one that can't be read, which is left where it is. */
+function entryIn(text: string): Entry | undefined {
+  try {
+    return (JSON.parse(text) as Entry | null) ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function noted(shelf: Shelf): Shelf {
+  let started = false;
   const remove = async (id: string) => {
-    note(id, OFF);
+    const done = note(id, OFF);
     const removed = await shelf.remove(id);
-    if (removed) done(id, OFF);
+    if (removed) done();
     return removed;
+  };
+  const put: Shelf["put"] = async (entry, pages) => {
+    // Photos are too big to note, and an entry must not be there without them.
+    const done = pages?.length ? undefined : note(entry.id, JSON.stringify(entry));
+    const written = await shelf.put(entry, pages);
+    if (written) done?.();
+    return written;
   };
   return {
     async all() {
+      if (!started) {
+        started = true;
+        for (const text of notes().values()) {
+          const entry = entryIn(text);
+          if (entry) void put({ ...entry, tried: true });
+        }
+      }
       let before = notes();
       let rows = await shelf.all();
       let after = notes();
@@ -55,22 +83,19 @@ export function noted(shelf: Shelf): Shelf {
       }
       if (!rows) return undefined;
       const all = new Map(rows.map((entry) => [entry.id, entry]));
-      for (const [id, text] of after)
-        if (text === OFF) {
+      for (const [id, text] of after) {
+        const entry = entryIn(text);
+        if (entry) all.set(id, entry);
+        else if (text === OFF) {
           all.delete(id);
           // The app was closed before it was gone.
           void remove(id);
-        } else all.set(id, JSON.parse(text) as Entry);
+        }
+      }
       return [...all.values()].sort((a, b) => a.at - b.at);
     },
-    async put(entry, pages) {
-      const text = JSON.stringify(entry);
-      // Photos are too big to note, and an entry must not be there without them: their form keeps them until it is.
-      if (!pages) note(entry.id, text);
-      const written = await shelf.put(entry, pages);
-      if (written) done(entry.id, text);
-      return written;
-    },
+    noted: () => [...notes().values()].flatMap((text) => entryIn(text) ?? []),
+    put,
     remove,
     pages: (id) => shelf.pages(id),
   };

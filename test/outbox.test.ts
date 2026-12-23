@@ -358,3 +358,26 @@ it("drops only what the server certainly doesn't have", async () => {
   expect(await box.unsend(lost.id)).toBe(true);
   expect(box.entries()).toEqual([]);
 });
+
+it("doesn't show what it read before a change once that is made", async () => {
+  const kept = shelf();
+  const box = createOutbox(kept);
+  await box.open("dale", async () => "later");
+  const { id } = await box.add(arrival("a"));
+  await settle();
+  const all = kept.all;
+  let answer = () => {};
+  kept.all = async () => {
+    kept.all = all;
+    const old = await all();
+    await new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    return old;
+  };
+  const reading = box.open("dale", async () => "later");
+  await box.clear("dale");
+  answer();
+  await reading;
+  expect(box.entries().some((entry) => entry.id === id)).toBe(false);
+});
