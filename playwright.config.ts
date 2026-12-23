@@ -8,6 +8,8 @@ export default defineConfig({
   fullyParallel: true,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
+    // Times are shown with their zone only where it isn't the phone's own.
+    timezoneId: "UTC",
     baseURL: "http://localhost:4173",
     trace: "retain-on-failure",
     // Where the machine has a Chromium of its own.
