@@ -1,7 +1,7 @@
 // The browser's own database: the copy of what was read ("kept"), what waits to be sent ("outbox"), and the
-// photos that go with it ("pages").
+// photos that go with it ("pages"), and the pages of the permit book ("book").
 
-export type Store = "kept" | "outbox" | "pages";
+export type Store = "kept" | "outbox" | "pages" | "book";
 
 /** Does one thing with a store, or with two at once. Gives undefined where the browser has no database, or it is full. */
 export async function store<T>(
@@ -12,13 +12,14 @@ export async function store<T>(
   if (!globalThis.indexedDB) return undefined;
   try {
     return await new Promise((resolve, reject) => {
-      const opening = indexedDB.open("olliefms-driver", 2);
+      const opening = indexedDB.open("olliefms-driver", 3);
       opening.onupgradeneeded = ({ oldVersion }) => {
         if (oldVersion < 1) {
           opening.result.createObjectStore("kept");
           opening.result.createObjectStore("outbox", { keyPath: "id" });
         }
-        opening.result.createObjectStore("pages");
+        if (oldVersion < 2) opening.result.createObjectStore("pages");
+        opening.result.createObjectStore("book");
       };
       opening.onerror = () => reject(opening.error);
       opening.onsuccess = () => {

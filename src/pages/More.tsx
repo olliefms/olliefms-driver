@@ -1,3 +1,4 @@
+import { can } from "@olliefms/sdk";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
@@ -24,6 +25,11 @@ export function More() {
     <>
       <h1>{me.displayName}</h1>
       <section className="card list" aria-label="Pages">
+        {can(me, "me.equipment") && (
+          <Link className="row" to="/truck">
+            <b>Truck and permit book</b>
+          </Link>
+        )}
         <Link className="row" to="/trips/past">
           <b>Past trips</b>
         </Link>

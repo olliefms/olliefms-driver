@@ -6,6 +6,7 @@ import { refused } from "./save.js";
 import { DAY, MINUTE, when } from "./time.js";
 import type { Trip } from "./trips/model.js";
 import type { Tip } from "./trips/tips.js";
+import { isOfTruck, sendOfTruck } from "./truck/send.js";
 
 /** The server remembers a request's key for a day. */
 const REMEMBERED = DAY - 10 * MINUTE;
@@ -33,7 +34,7 @@ async function sendPaper(
   pages: () => Promise<Pages | undefined>,
 ): Promise<Outcome> {
   const { key: idempotencyKey, stop } = entry;
-  const { receipt, expense, again, note } = what;
+  const { receipt, expense, defect, again, note } = what;
   const forgotten = entry.tried && Date.now() - entry.at > REMEMBERED;
   if (receipt && !expense) {
     const { category, amount, paidBy, vendor, on, gallons, fuel, state } = receipt;
@@ -75,17 +76,20 @@ async function sendPaper(
     if (forgotten && !again) {
       const there = expense
         ? (await client.expenses.get(expense)).documentIds.length > 0
-        : (await client.documents.list({ tripStopId: stop, type: what.type, limit: 100 })).items.some(
-            (one) =>
-              one.uploadedBy === entry.owner &&
-              one.pages.length === data.length &&
-              Date.parse(one.createdAt) >= entry.at,
-          );
+        : defect
+          ? (await client.me.getDefect(defect)).documentIds.length > 0
+          : (await client.documents.list({ tripStopId: stop, type: what.type, limit: 100 })).items.some(
+              (one) =>
+                one.uploadedBy === entry.owner &&
+                one.pages.length === data.length &&
+                Date.parse(one.createdAt) >= entry.at,
+            );
       if (there) return "done";
     }
     const links = [
       ...(stop ? [{ kind: "tripStop" as const, id: stop }] : []),
       ...(expense ? [{ kind: "expense" as const, id: expense }] : []),
+      ...(defect ? [{ kind: "defect" as const, id: defect }] : []),
     ];
     await client.documents.create(
       { metadata: { type: what.type, notes: expense ? null : note, links }, pages: data },
@@ -124,6 +128,15 @@ export async function sendEntry(
         queries.invalidateQueries({ queryKey: ["papers"] });
         queries.invalidateQueries({ queryKey: ["receipts"] });
       }
+      return outcome;
+    }
+    if (isOfTruck(what)) {
+      const forgotten = !!entry.tried && Date.now() - entry.at > REMEMBERED;
+      const outcome = await sendOfTruck(client, entry, what, forgotten, pages);
+      // The trip under way shows the trailers too.
+      queries.invalidateQueries({ queryKey: ["trips"] });
+      // Waited for: until it is read again, the page only knows of it from this entry.
+      await queries.invalidateQueries({ queryKey: ["truck"] });
       return outcome;
     }
     if (what.kind === "tip") {
@@ -202,7 +215,7 @@ export async function sendEntry(
         return "done";
       }
     }
-    if (missing)
+    if (missing && trip)
       return {
         refused:
           what.kind === "paper" && what.expense

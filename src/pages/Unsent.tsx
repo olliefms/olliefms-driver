@@ -27,6 +27,10 @@ export function entryWords({ what, timezone, undone }: Entry): string {
   if (what.kind === "tip") return `Tip, ${TOPIC[what.topic]}: ${answerOf(what)}`;
   if (what.kind === "vote")
     return `${what.verdict === "confirm" ? "Still right" : "Out of date"}, ${what.words}`;
+  if (what.kind === "hook") return `Hook ${what.unit}`;
+  if (what.kind === "drop") return `Drop ${what.unit}`;
+  if (what.kind === "defect") return `Defect, ${what.unit}: ${what.description}`;
+  if (what.kind === "seen") return `Seen: ${what.words}`;
   const name = what.field === "actualArrival" ? "Arrived" : "Departed";
   if (undone && what.to) return `Undo: ${name.toLowerCase()} ${when(what.to, timezone)}`;
   return what.to ? `${name} ${when(what.to, timezone)}` : `${name}: cleared`;
@@ -113,7 +117,12 @@ function Waiting({ entry, online }: { entry: Entry; online: boolean }) {
               Send again
             </button>
           )}
-          {paper && !what.again && (
+          {what.kind === "hook" && (
+            <button type="button" className="button" onClick={() => go("/truck/hook", { state: { entry } })}>
+              Change
+            </button>
+          )}
+          {paper && !what.again && !what.defect && (
             <button type="button" className="button" disabled={busy} onClick={() => void change()}>
               Change
             </button>

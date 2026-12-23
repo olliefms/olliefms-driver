@@ -6,14 +6,18 @@ import type { Pages } from "../outbox.js";
 // are written down as they are taken. They stay while the driver looks at another page.
 
 const PREFIX = "draft ";
-let held: { owner: string; pages: Pages } | undefined;
+/** By whose they are, or by whose and what they are for. */
+const held = new Map<string, Pages>();
 const listeners = new Set<() => void>();
-const hold = (owner: string, pages: Pages) => {
-  held = { owner, pages };
+const tell = () => {
   for (const listener of listeners) listener();
 };
+const hold = (owner: string, pages: Pages) => {
+  held.set(owner, pages);
+  tell();
+};
 const write = (owner: string) => {
-  const pages = held?.owner === owner ? held.pages : [];
+  const pages = held.get(owner) ?? [];
   return store(
     "pages",
     "readwrite",
@@ -30,15 +34,15 @@ export const useDraft = (owner: string): Pages | undefined =>
         listeners.delete(listener);
       };
     },
-    () => (held?.owner === owner ? held.pages : undefined),
+    () => held.get(owner),
   );
 
 export async function readDraft(owner: string): Promise<Pages> {
-  if (held?.owner !== owner) {
+  if (!held.has(owner)) {
     const found = await store<Pages | undefined>("pages", "readonly", (rows) => rows.get(PREFIX + owner));
-    if (held?.owner !== owner) hold(owner, found?.result ?? []);
+    if (!held.has(owner)) hold(owner, found?.result ?? []);
   }
-  return held?.pages ?? [];
+  return held.get(owner) ?? [];
 }
 
 export async function setDraft(owner: string, change: (pages: Pages) => Pages) {
@@ -54,11 +58,10 @@ export async function handOver(owner: string, safe: Promise<void>) {
   await write(owner);
 }
 
-/** Somebody's, or everybody's where it isn't known who is leaving. */
-export async function clearDraft(owner?: string) {
-  held = undefined;
-  for (const listener of listeners) listener();
-  await store("pages", "readwrite", (rows) =>
-    rows.delete(owner ? PREFIX + owner : IDBKeyRange.bound(PREFIX, `${PREFIX}\uffff`)),
-  );
+/** All of somebody's, or everybody's where it isn't known who is leaving. */
+export async function clearDraft(owner = "") {
+  held.clear();
+  tell();
+  const first = PREFIX + owner;
+  await store("pages", "readwrite", (rows) => rows.delete(IDBKeyRange.bound(first, `${first}\uffff`)));
 }

@@ -1,0 +1,158 @@
+import { OllieApiError, type OllieClient } from "@olliefms/sdk";
+import { QueryClient } from "@tanstack/react-query";
+import { expect, it, vi } from "vitest";
+import { pageOfNotice } from "../src/notices/model.js";
+import { createOutbox, type Entry, type Outcome, type What } from "../src/outbox.js";
+import { sendEntry } from "../src/send.js";
+import { type Defect, dueWords, type Equipment, unseen, withWaiting } from "../src/truck/model.js";
+
+const trailer = (id: string, unitNumber: string) => ({ id, unitNumber, type: "reefer", outOfService: false });
+const truckOf = (trailers = [trailer("a", "53A")], more: object = {}) =>
+  ({ truck: { id: "t", unitNumber: "12" }, trailers, defects: [], ...more }) as unknown as Equipment;
+const entry = (what: What, more: Partial<Entry> = {}): Entry => ({
+  id: "e",
+  key: "k",
+  owner: "dale",
+  at: Date.now(),
+  trip: "",
+  tripNumber: "",
+  stop: "",
+  stopName: "",
+  timezone: "",
+  what,
+  ...more,
+});
+const hook = (unit: string, more: object = {}): What => ({
+  kind: "hook",
+  truck: "t",
+  unit,
+  type: null,
+  trailer: { unitNumber: unit, ...more },
+});
+const drop = (unit: string, id: string | null = null): What => ({
+  kind: "drop",
+  truck: "t",
+  unit,
+  trailer: id,
+  facility: null,
+});
+const office = (now: Equipment, more: object = {}) => {
+  const hookTrailers = vi.fn(async () => ({}));
+  const client = { me: { equipment: async () => now, hookTrailers, ...more } } as unknown as OllieClient;
+  return { client, hookTrailers };
+};
+const send = (client: OllieClient, one: Entry, pages?: ArrayBuffer[]) =>
+  sendEntry(client, new QueryClient(), one, async () => pages);
+
+it("shows the trailers as they are after what waits", () => {
+  const units = (...what: What[]) =>
+    withWaiting(
+      truckOf(),
+      what.map((one) => entry(one)),
+    ).trailers.map(({ unitNumber }) => unitNumber);
+  expect(units(hook("77"))).toEqual(["53A", "77"]);
+  expect(units(hook("53a"))).toEqual(["53A"]);
+  expect(units(drop("53A", "a"), hook("77"))).toEqual(["77"]);
+  expect(units(hook("77"), drop("77"))).toEqual(["53A"]);
+  const refused = [entry(hook("77"), { problem: "No." })];
+  expect(withWaiting(truckOf(), refused).trailers).toHaveLength(1);
+});
+
+it("adds to the trailers the server has now, and leaves the others hooked", async () => {
+  const { client, hookTrailers } = office(truckOf());
+  expect(await send(client, entry(hook("77")))).toBe("done");
+  expect(hookTrailers).toHaveBeenLastCalledWith(
+    { trailers: [{ trailerId: "a" }, { unitNumber: "77" }] },
+    { idempotencyKey: "k" },
+  );
+  await send(client, entry(drop("53A", "a")));
+  expect(hookTrailers).toHaveBeenLastCalledWith({ trailers: [] }, { idempotencyKey: "k" });
+});
+
+it("changes nothing that is so already, and nothing on another truck", async () => {
+  const { client, hookTrailers } = office(truckOf());
+  expect(await send(client, entry(hook("53a")))).toBe("done");
+  expect(await send(client, entry(drop("99", "z")))).toBe("done");
+  const other = { ...drop("53A", "a"), truck: "old" } as What;
+  expect(await send(client, entry(other))).toEqual({ refused: "You're in truck 12 now." });
+  expect(hookTrailers).not.toHaveBeenCalled();
+});
+
+const defect: What = {
+  kind: "defect",
+  on: { truckId: "t" },
+  unit: "12",
+  category: "tires",
+  description: "Flat",
+  unsafe: true,
+};
+it("reports a defect first and its photos after, and once however long it took", async () => {
+  const reportDefect = vi.fn(async () => ({ id: "d1" }));
+  const { client } = office(truckOf(), { reportDefect });
+  expect(await send(client, entry(defect))).toBe("done");
+  const photo = [new ArrayBuffer(4)];
+  expect(await send(client, entry(defect), photo)).toMatchObject({ next: { kind: "paper", defect: "d1" } });
+  const at = Date.now() - 2 * 86_400_000;
+  const had = {
+    id: "d0",
+    reportedBy: "dale",
+    description: "Flat",
+    reportedAt: new Date(at + 5).toISOString(),
+  };
+  const later = office(truckOf([], { defects: [had] }), { reportDefect });
+  reportDefect.mockClear();
+  expect(await send(later.client, entry(defect, { at, tried: true }), photo)).toMatchObject({
+    next: { defect: "d0" },
+  });
+  expect(reportDefect).not.toHaveBeenCalled();
+});
+
+it("sends the photos of a defect on, though they go another way", async () => {
+  const rows = new Map<string, Entry>();
+  const box = createOutbox({
+    all: async () => [...rows.values()],
+    pages: async () => undefined,
+    put: async (one) => !!rows.set(one.id, one),
+    remove: async (id) => rows.delete(id),
+  });
+  const kinds: string[] = [];
+  await box.open("dale", async ({ what }): Promise<Outcome> => {
+    kinds.push(what.kind);
+    if (what.kind !== "defect") return "done";
+    return { next: { kind: "paper", type: "photo", label: "Photos", note: null, defect: "d" } };
+  });
+  await box.add(entry(defect));
+  await vi.waitFor(() => expect(kinds).toEqual(["defect", "paper"]));
+  await vi.waitFor(() => expect(box.entries()).toEqual([]));
+});
+
+it("lets go of having seen a defect that is repaired", async () => {
+  const gone = new OllieApiError("me.acknowledgeDefect", 404, {});
+  const { client } = office(truckOf(), { acknowledgeDefect: async () => Promise.reject(gone) });
+  expect(await send(client, entry({ kind: "seen", defect: "d", words: "" }))).toBe("done");
+});
+
+it("asks the driver to look at the defects of others, until they have", () => {
+  const one = (id: string, reportedBy: string, seenBy: string[] = []) =>
+    ({
+      id,
+      reportedBy,
+      acknowledgements: seenBy.map((principalId) => ({ principalId })),
+    }) as unknown as Defect;
+  const defects = [one("mine", "dale"), one("seen", "x", ["dale"]), one("new", "x", ["y"]), one("said", "x")];
+  const truck = withWaiting(truckOf([], { defects }), []);
+  const said = [entry({ kind: "seen", defect: "said", words: "" })];
+  expect(unseen(truck, { id: "dale" }, said).map(({ id }) => id)).toEqual(["new"]);
+});
+
+it("says when service is due", () => {
+  const due = (more: object) => dueWords({ dueOn: null, daysLeft: null, milesLeft: null, ...more } as never);
+  expect(due({ milesLeft: 1200 })).toBe("In 1,200 mi");
+  expect(due({ milesLeft: -30, dueOn: "2026-12-01", daysLeft: -22 })).toBe("30 mi over, Due Dec 1, 2026");
+});
+
+it("opens the driver's own page for a paper that runs out", () => {
+  const notice = { path: "/compliance/records/x", payload: { selfPath: "/me/permit-book" } };
+  expect(pageOfNotice(notice)).toBe("/truck/permits");
+  expect(pageOfNotice({ path: "/trips/x", payload: {} })).toBe("/trips/x");
+});

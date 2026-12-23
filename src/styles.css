@@ -274,6 +274,10 @@ main > div > small {
   border-radius: calc(var(--radius) * 0.7);
   background: var(--warning-soft);
 }
+.says {
+  display: block;
+  white-space: pre-line;
+}
 .notes {
   white-space: pre-line;
   overflow-wrap: anywhere;

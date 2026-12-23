@@ -38,6 +38,11 @@ import { StopTime } from "./trips/StopTime.js";
 import { claimSeen } from "./trips/seen.js";
 import { TipForm } from "./trips/TipForm.js";
 import { Home, TripPage } from "./trips/TripPage.js";
+import { useKeptBook } from "./truck/book.js";
+import { DefectForm } from "./truck/DefectForm.js";
+import { HookPage } from "./truck/HookPage.js";
+import { PermitBook, PermitPage } from "./truck/PermitBook.js";
+import { TruckPage } from "./truck/TruckPage.js";
 
 const overBecause = (e: unknown) =>
   (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
@@ -99,6 +104,7 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
   useAlertsLive(me);
   useKeptPush(me);
   useOpened();
+  useKeptBook(me);
   const asks = useAsksForAlerts(me);
   // Set before anything below shows a time, and all of it anew when the person chooses another zone.
   const zone = me.preferences?.timeZone ?? null;
@@ -121,6 +127,11 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
           <Route path="/trips/:trip/stops/:stop/tip" element={<TipForm />} />
           <Route path="/trips/:trip/stops/:stop/arrival" element={<StopTime field="actualArrival" />} />
           <Route path="/trips/:trip/stops/:stop/departure" element={<StopTime field="actualDeparture" />} />
+          <Route path="/truck" element={<TruckPage />} />
+          <Route path="/truck/hook" element={<HookPage />} />
+          <Route path="/truck/defect" element={<DefectForm />} />
+          <Route path="/truck/permits" element={<PermitBook />} />
+          <Route path="/truck/permits/:permit" element={<PermitPage />} />
           <Route path="/scan" element={<Scan />} />
           <Route path="/papers/:paper" element={<PaperPage />} />
           <Route path="/pay" element={<Pay />} />

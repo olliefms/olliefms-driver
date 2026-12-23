@@ -27,7 +27,25 @@ export type What =
   | { kind: "tip"; topic: TipTopic; answer: TipAnswer | null; text: string | null }
   /** What the driver says of somebody's tip. `words` are that tip's. */
   | { kind: "vote"; tip: string; verdict: "confirm" | "outdated"; words: string }
+  /** What was done to the truck's trailers, not what they then were: the office may have changed them too. */
+  | { kind: "hook"; truck: string; unit: string; type: string | null; trailer: Named }
+  | { kind: "drop"; truck: string; unit: string; trailer: string | null; facility: string | null }
+  | {
+      kind: "defect";
+      on: DefectOn;
+      unit: string;
+      category: DefectCategory;
+      description: string;
+      unsafe: boolean;
+    }
+  /** The driver has seen a defect somebody reported. */
+  | { kind: "seen"; defect: string; words: string }
   | Paper;
+
+type Named = Body<"me.hookTrailers">["trailers"][number];
+type NewDefect = Body<"me.reportDefect">;
+export type DefectCategory = NewDefect["category"];
+export type DefectOn = { truckId: string } | { trailerId: string };
 
 type NewTip = Body<"trips.leaveTip">;
 export type TipTopic = NewTip["topic"];
@@ -35,6 +53,7 @@ export type TipAnswer = NonNullable<NewTip["answer"]>;
 
 const ofTrip = ({ kind }: What): boolean => kind === "time" || kind === "delay";
 const ofPlace = ({ kind }: What): boolean => kind === "tip" || kind === "vote";
+const ofTruck = ({ kind }: What): boolean => ["hook", "drop", "defect", "seen"].includes(kind);
 /** Nothing else hangs on it, so it can be dropped by itself. */
 export const byItself = (what: What): boolean => !ofTrip(what);
 
@@ -48,6 +67,8 @@ export interface Paper {
   receipt?: Receipt;
   /** The receipt the pages belong to, once the server has it. It takes no paper that belongs to nothing. */
   expense?: string;
+  /** The defect they show, once the server has it. */
+  defect?: string;
   /** It has the pages, or there are none. */
   uploaded?: boolean;
   /** The office turned that receipt down, and it goes back to them, perhaps with another amount. */
@@ -175,6 +196,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     lane(LOCK, ({ what }) => ofTrip(what)),
     // In order too: of two answers to the same question, the server keeps the one it hears last.
     lane(`${LOCK}.tips`, ({ what }) => ofPlace(what)),
+    lane(`${LOCK}.truck`, ({ what }) => ofTruck(what)),
     lane(`${LOCK}.papers`, ({ what }) => what.kind === "paper", false),
   ];
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */
@@ -272,6 +294,8 @@ export function createOutbox(shelf: Shelf = browserShelf) {
       }
       if (typeof outcome === "object" && "next" in outcome) {
         await change(next.id, { what: outcome.next, key: crypto.randomUUID(), tried: false });
+        // What is left of it may go another way: the photos of a defect are a paper.
+        if (!one.takes({ ...next, what: outcome.next })) void flush();
         continue;
       }
       const undoneSince = !next.undone && (await current(next.id))?.undone;
