@@ -147,3 +147,30 @@ test("a trailer reported unsafe doesn't keep the other one on the truck", async 
   await page.getByRole("button", { name: `Drop R2-${world.tag}` }).click();
   await expect.poll(world.hooked, SOON).toEqual([world.first.id]);
 });
+
+test("the trip's trailer is named until it is hooked, also in place of another", async ({
+  page,
+  context,
+}) => {
+  const world = await driverInTruck();
+  const planned = async () => (await world.read()).trailers.map(({ id }: { id: string }) => id);
+  await office("PUT", `trucks/${world.truck.id}/trailers`, { trailerIds: [] });
+  await office("PATCH", `trips/${world.trip.id}`, { trailerIds: [world.second.id] });
+  await signIn(page, world.username);
+  await expect(page.getByText("No trailer hooked")).toBeVisible();
+  await expect(page.getByRole("link", { name: `Trailer R2-${world.tag} For this trip` })).toBeVisible();
+
+  await office("PUT", `trucks/${world.truck.id}/trailers`, { trailerIds: [world.first.id] });
+  await page.reload();
+  await expect(page.getByText(`Trailer R1-${world.tag}`)).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole("link", { name: /For this trip/ }).click();
+  await page.getByRole("button", { name: `Hook R2-${world.tag}, drop R1-${world.tag}` }).click();
+  await expect(page.getByRole("button", { name: `Drop R2-${world.tag}` })).toBeVisible();
+  await expect(page.getByText("For this trip")).toBeHidden();
+  await context.setOffline(false);
+  await expect(page.getByText("All sent")).toBeVisible(SOON);
+  expect(await world.hooked()).toEqual([world.second.id]);
+  expect(await planned()).toEqual([world.second.id]);
+  await expect(page.getByText("For this trip")).toBeHidden();
+});

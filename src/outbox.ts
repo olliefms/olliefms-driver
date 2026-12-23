@@ -41,6 +41,8 @@ export type What =
       named: Named;
       facility: string | null;
     }
+  /** The trip's trailers hooked, and others dropped for them, at once. */
+  | { kind: "swap"; truck: string; on: Known[]; off: Known[]; facility: string | null }
   | {
       kind: "defect";
       on: DefectOn;
@@ -77,6 +79,11 @@ export type What =
   | { kind: "hours"; hours: Body<"hos.hours.create"> & { asOf: string } }
   | Paper;
 
+/** A trailer the server knows. */
+export interface Known {
+  id: string;
+  unit: string;
+}
 /** How the server is told which trailer. */
 export type Named = Body<"me.hookTrailers">["trailers"][number];
 type NewDefect = Body<"me.reportDefect">;
@@ -91,7 +98,7 @@ const ofTrip = ({ kind }: What): boolean => kind === "time" || kind === "delay";
 const ofPlace = ({ kind }: What): boolean => kind === "tip" || kind === "vote";
 /** An inspection too: a trailer has to be hooked before its report comes. */
 const ofTruck = ({ kind }: What): boolean =>
-  ["hook", "drop", "defect", "seen", "inspection", "review"].includes(kind);
+  ["hook", "drop", "swap", "defect", "seen", "inspection", "review"].includes(kind);
 const ofPapers = ({ kind }: What): boolean => kind === "paper" || kind === "defectPhotos";
 /** Nothing else hangs on it, so it can be dropped by itself. */
 export const byItself = (what: What): boolean => !ofTrip(what);

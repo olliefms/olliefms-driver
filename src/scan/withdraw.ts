@@ -16,6 +16,6 @@ export async function withdraw(client: OllieClient, entry: Entry): Promise<strin
       if (!(e instanceof OllieApiError && e.status === 404)) return plain(e);
     }
   }
-  if (what.kind === "hook" || what.kind === "drop") return void (await undo(entry));
+  if (what.kind === "hook" || what.kind === "drop" || what.kind === "swap") return void (await undo(entry));
   return (await outbox.takeBack(id)) ? undefined : "It's being sent now.";
 }

@@ -4,7 +4,15 @@ import { expect, it, vi } from "vitest";
 import { pageOfNotice } from "../src/notices/model.js";
 import { createOutbox, type Entry, type Outcome, type What } from "../src/outbox.js";
 import { sendEntry } from "../src/send.js";
-import { type Defect, dueWords, type Equipment, unseen, without, withWaiting } from "../src/truck/model.js";
+import {
+  type Defect,
+  dueWords,
+  type Equipment,
+  missing,
+  unseen,
+  without,
+  withWaiting,
+} from "../src/truck/model.js";
 
 const trailer = (id: string, unitNumber: string) => ({ id, unitNumber, type: "reefer", outOfService: false });
 const truckOf = (trailers = [trailer("a", "53A")], more: object = {}) =>
@@ -189,4 +197,49 @@ it("sends the photos of a defect days later, unless they are there", async () =>
   const gone = () => Promise.reject(new OllieApiError("me.getDefect", 404, {}));
   expect(await send(has(gone), old, page)).toBe("done");
   expect(create).toHaveBeenCalledTimes(2);
+});
+
+const plan = (trailers: string[], more: object = {}) =>
+  ({
+    status: "dispatched",
+    truck: { id: "t" },
+    trailers: trailers.map((id) => ({ id, unitNumber: id.toUpperCase() })),
+    ...more,
+  }) as never;
+
+it("says which of the trip's trailers isn't hooked, and which is there instead", () => {
+  const lacks = (trailers: string[], entries: Entry[] = [], more = {}) =>
+    missing(withWaiting(truckOf(), entries), plan(trailers, more), entries);
+  expect(lacks(["a"])).toBeUndefined();
+  expect(lacks([])).toBeUndefined();
+  expect(lacks(["b"])).toEqual({ on: [{ id: "b", unit: "B" }], off: [{ id: "a", unit: "53A" }] });
+  expect(lacks(["a", "b"])).toEqual({ on: [{ id: "b", unit: "B" }], off: [] });
+  expect(lacks(["b"], [], { status: "assigned" })).toBeUndefined();
+  expect(lacks(["b"], [], { truck: { id: "other" } })).toBeUndefined();
+  // Dropped by the driver a moment ago: the trip still lists it.
+  expect(lacks(["a"], [entry(drop("53A", "a"))])).toBeUndefined();
+  expect(lacks(["b"], [entry(drop("53A", "a"), { problem: "No" })])).toBeDefined();
+});
+
+it("hooks the trip's trailers and drops the other in one request", async () => {
+  const swap: What = {
+    kind: "swap",
+    truck: "t",
+    on: [
+      { id: "b", unit: "B" },
+      { id: "c", unit: "C" },
+    ],
+    off: [{ id: "a", unit: "53A" }],
+    facility: "yard",
+  };
+  expect(withWaiting(truckOf(), [entry(swap)]).trailers.map(({ id }) => id)).toEqual(["b", "c"]);
+  const { client, hookTrailers } = office(truckOf());
+  expect(await send(client, entry(swap))).toBe("done");
+  expect(hookTrailers).toHaveBeenCalledExactlyOnceWith(
+    { trailers: [{ trailerId: "b" }, { trailerId: "c" }], dropFacilityId: "yard" },
+    { idempotencyKey: "k" },
+  );
+  const there = office(truckOf([trailer("b", "B"), trailer("c", "C")]));
+  expect(await send(there.client, entry(swap))).toBe("done");
+  expect(there.hookTrailers).not.toHaveBeenCalled();
 });

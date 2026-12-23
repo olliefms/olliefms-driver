@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import type { Me } from "../auth/session.js";
 import { useApp, useEntries, useMe } from "../context.js";
 import { HOUR, MINUTE } from "../time.js";
-import { withWaiting } from "./model.js";
+import { useTrips } from "../trips/queries.js";
+import { missing, withWaiting } from "./model.js";
 
 /** The truck the driver is in, with what is still to be sent already done to it. */
 export function useTruck() {
@@ -18,6 +19,14 @@ export function useTruck() {
   });
   const truck = useMemo(() => query.data && withWaiting(query.data, entries), [query.data, entries]);
   return { truck, error: query.error };
+}
+
+/** The trip's trailers that aren't hooked. */
+export function useMissing() {
+  const entries = useEntries();
+  const { truck } = useTruck();
+  const { current } = useTrips();
+  return truck && missing(truck, current, entries);
 }
 
 /** The papers to carry in the cab. Read before anybody asks, since they are asked for where there is no signal. */

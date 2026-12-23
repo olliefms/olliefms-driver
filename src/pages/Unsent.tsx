@@ -9,6 +9,7 @@ import { withdraw } from "../scan/withdraw.js";
 import { Back } from "../shell/Shell.js";
 import { duration, when } from "../time.js";
 import { answerOf, TOPIC } from "../trips/tips.js";
+import { swapWords } from "../truck/record.js";
 import { money } from "../ui/money.js";
 import { Sure } from "../ui/Sure.js";
 
@@ -30,6 +31,7 @@ export function entryWords({ what, tripNumber, timezone, undone }: Entry): strin
   if (what.kind === "vote")
     return `${what.verdict === "confirm" ? "Still right" : "Out of date"}, ${what.words}`;
   if (what.kind === "hook") return `Hook ${what.unit}`;
+  if (what.kind === "swap") return swapWords(what);
   if (what.kind === "drop") return `Drop ${what.unit}`;
   if (what.kind === "defect") return `Defect, ${what.unit}: ${what.description}`;
   if (what.kind === "seen") return `Seen: ${what.words}`;

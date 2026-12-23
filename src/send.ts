@@ -199,10 +199,9 @@ export async function sendEntry(
     if (isOfTruck(what)) {
       const forgotten = !!entry.tried && Date.now() - entry.at > REMEMBERED;
       const outcome = await sendOfTruck(client, entry, what, forgotten, pages);
-      // The trip under way shows the trailers too.
-      queries.invalidateQueries({ queryKey: ["trips"] });
-      // Waited for: until it is read again, the page only knows of it from this entry.
-      await queries.invalidateQueries({ queryKey: ["truck"] });
+      // Waited for: until they are read again, the page only knows of it from this entry. The trip under way has
+      // the same trailers.
+      await Promise.all(["trips", "truck"].map((key) => queries.invalidateQueries({ queryKey: [key] })));
       return outcome;
     }
     if (what.kind === "tip") {
