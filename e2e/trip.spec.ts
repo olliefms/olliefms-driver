@@ -89,6 +89,44 @@ test("without signal, times are kept through a restart and sent in order later",
   expect(first.actualDeparture).toBeTruthy();
 });
 
+test("what is pressed the moment before the app closes is not lost", async ({ page, context }) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  await page.waitForTimeout(4_000);
+  await context.setOffline(true);
+  // The app is closed as soon as the screen has changed, before the phone's storage has answered.
+  const pressAndClose = (name: string, then: string) =>
+    page.evaluate(
+      ([name, then]) => {
+        IDBFactory.prototype.open = () => ({}) as IDBOpenDBRequest;
+        new MutationObserver(() => {
+          if (document.body.textContent.includes(then as string)) location.reload();
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+        const all = [...document.querySelectorAll("button")];
+        all.find((one) => one.textContent === name)?.click();
+      },
+      [name, then],
+    );
+  await pressAndClose("Arrive", "1 waiting to send");
+  await expect(page.getByRole("button", { name: "Depart", exact: true })).toBeVisible(SOON);
+  await expect(page.getByText("1 waiting to send")).toBeVisible();
+
+  await expect(page.getByRole("button", { name: "Depart", exact: true })).toBeEnabled();
+  await pressAndClose("Depart", "2 waiting to send");
+  await expect(page.getByRole("heading", { name: `Halden ${world.tag}` })).toBeVisible(SOON);
+  await expect(page.getByText("2 waiting to send")).toBeVisible();
+  expect((await world.read()).stops[0].actualArrival).toBeNull();
+  await context.setOffline(false);
+  await expect(page.getByText("All sent")).toBeVisible(SOON);
+  const [first] = (await world.read()).stops;
+  expect(first.actualArrival).toBeTruthy();
+  expect(first.actualDeparture).toBeTruthy();
+});
+
 test("a time the server turns down waits for the driver, and is never lost silently", async ({
   page,
   context,

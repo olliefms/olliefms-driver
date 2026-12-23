@@ -81,6 +81,9 @@ jobs:
           ask 'a;b' /config.json | grep -F '"server":"https://.example.com"'
           curl -s http://127.0.0.1:4174/config.json | grep -F '"server":"https://.example.com"'
       - run: npx playwright test
+      - name: What was on the screen when a test failed
+        if: failure() && hashFiles('test-results/**') != ''
+        run: find test-results -name error-context.md -exec cat {} +
       - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: playwright-report, path: playwright-report }

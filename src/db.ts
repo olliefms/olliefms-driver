@@ -25,7 +25,9 @@ export async function store<T>(
       opening.onsuccess = () => {
         const db = opening.result;
         try {
-          const doing = db.transaction(names, mode);
+          // What the driver entered is on the disk before it counts as written, not only on its way there.
+          const durability = [names].flat().includes("outbox") ? "strict" : "default";
+          const doing = db.transaction(names, mode, { durability });
           const [first, other] = [names].flat() as [Store, Store?];
           const asked = act(doing.objectStore(first), doing.objectStore(other ?? first));
           doing.oncomplete = () => {
