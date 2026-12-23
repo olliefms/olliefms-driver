@@ -79,7 +79,7 @@ test("without signal, times are kept through a restart and sent in order later",
     });
   });
   await page.reload();
-  await expect(page.getByRole("heading", { name: `Halden ${world.tag}` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Halden ${world.tag}` })).toBeVisible(SOON);
   await expect(page.getByText("2 waiting to send")).toBeVisible();
   expect((await world.read()).stops[0].actualArrival).toBeNull();
   await context.setOffline(false);
@@ -135,7 +135,7 @@ test("an added and a moved stop show old beside new until the driver has read th
     ],
   });
   await page.getByRole("link", { name: /2 changes/ }).click(SOON);
-  await expect(page.getByText(`Tolliver ${world.tag}`)).toBeVisible();
+  await expect(page.getByRole("main").getByText(`Tolliver ${world.tag}`)).toBeVisible();
   await expect(page.getByText("Moved")).toBeVisible();
   await expect(page.locator("s")).toHaveCount(1);
   await page.getByRole("button", { name: "Got it" }).click();
@@ -149,7 +149,10 @@ test("a stop taken off the trip is named with the time it had there", async ({ p
   await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
   const [first] = (await world.read()).stops;
   await office("PATCH", `trips/${world.trip.id}`, { stops: [{ id: first.id }] });
-  await page.getByRole("link", { name: /Removed/ }).click(SOON);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /Removed/ })
+    .click(SOON);
   const changes = page.getByRole("region", { name: "Changes" });
   await expect(changes).toContainText(`Halden ${world.tag}`);
   // Memphis, though the stop that is left is in Louisville.
@@ -218,7 +221,7 @@ test("a trip given to somebody else can still be read about and confirmed", asyn
   await page.getByRole("button", { name: "Got it" }).click();
   await expect(page.getByRole("heading", { name: "No trip yet" })).toBeVisible();
   await expect(page.getByText("All sent")).toBeVisible(SOON);
-  await expect(page.getByRole("link", { name: /no longer yours/ })).toBeHidden();
+  await expect(page.getByRole("main").getByRole("link", { name: /no longer yours/ })).toBeHidden();
 });
 
 test("a canceled trip says so, and an alert opens it", async ({ page }) => {

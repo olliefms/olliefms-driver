@@ -9,6 +9,17 @@ export const PUSH_KEY = "olliefms-driver.push";
 /** Who was asked about them here, once. After that the choice is under Alerts and More. */
 export const ASKED_KEY = "olliefms-driver.asked-alerts";
 
+/** The last alert this person dealt with on this phone: "person id". Later ones come up over the menu. */
+export const NOTED_KEY = "olliefms-driver.noted-alert";
+
+export function noted(me: string): number | undefined {
+  const [who, id] = localStorage.getItem(NOTED_KEY)?.split(" ") ?? [];
+  return who === me ? Number(id) || 0 : undefined;
+}
+/** Never back: another window may have read an older list. */
+export const setNoted = (me: string, id: number) =>
+  localStorage.setItem(NOTED_KEY, `${me} ${Math.max(id, noted(me) ?? 0)}`);
+
 export type PushState =
   | "on"
   | "off"
@@ -73,15 +84,34 @@ async function subscribe(client: OllieClient, key: string) {
   }
 }
 
+/** The longest the browser's push service, or the server, may keep the next one waiting. */
+const LONGEST = 20_000;
+const late = () =>
+  new Promise<never>((_, reject) =>
+    setTimeout(() => reject(new Error("This phone's push service didn't answer. Try again.")), LONGEST),
+  );
+
+/** One at a time, in every window of the app: none may undo what another has half done. */
+function alone<T>(work: () => Promise<T>): Promise<T> {
+  const timed = () => Promise.race([work(), late()]);
+  if (!navigator.locks) return timed();
+  return navigator.locks.request("olliefms-driver.push", { signal: AbortSignal.timeout(2 * LONGEST) }, timed);
+}
+
+/** Whether this person wanted them here, which they may have lost since. */
+export const wantsPush = (me: string) => localStorage.getItem(PUSH_KEY) === me;
+
 /** Turns them on here. The browser asks the person first, which it allows only right after a press. */
 export async function turnOn(client: OllieClient, me: string, key: string): Promise<PushState> {
   const answer = await Notification.requestPermission();
   if (answer !== "granted") return answer === "denied" ? "blocked" : "off";
-  const old = await held();
-  if (old && !madeWith(old, key)) await old.unsubscribe();
-  await subscribe(client, key);
-  localStorage.setItem(PUSH_KEY, me);
-  return "on";
+  return alone(async (): Promise<PushState> => {
+    const old = await held();
+    if (old && !madeWith(old, key)) await old.unsubscribe();
+    await subscribe(client, key);
+    localStorage.setItem(PUSH_KEY, me);
+    return "on";
+  });
 }
 
 export async function turnOff(client: OllieClient) {
@@ -89,9 +119,12 @@ export async function turnOff(client: OllieClient) {
   await dropPush(client);
 }
 
-/** Stops them here. Without the server it still works: the push service then tells it that this browser is gone. */
-export async function dropPush(client?: OllieClient) {
-  try {
+/**
+ * Stops them here. Without the server it still works: the push service then tells it that this browser is gone. It
+ * doesn't wait its turn: whoever has it looks at PUSH_KEY again before it leaves a subscription behind.
+ */
+export async function dropPush(client?: OllieClient): Promise<void> {
+  const work = async () => {
     const subscription = await held();
     if (!subscription) return;
     const { endpoint } = subscription;
@@ -99,14 +132,42 @@ export async function dropPush(client?: OllieClient) {
     if (!client) return;
     const mine = (await client.push.list()).items.find((item) => item.endpoint === endpoint);
     if (mine) await client.push.unsubscribe(mine.id);
+  };
+  // Signing out must not wait on this.
+  await Promise.race([work(), late()]).catch(() => {});
+}
+
+/** With nobody signed in: a sign-out cut short may have left the last person's alerts on. */
+export async function dropLeft() {
+  if (!localStorage.getItem(PUSH_KEY)) await dropPush();
+}
+
+/** When an alert last reached this phone, as public/push.js noted it. */
+export async function lastCame(): Promise<number | undefined> {
+  const kept = await globalThis.caches?.match("/last-alert").catch(() => undefined);
+  return (kept && Number(await kept.text())) || undefined;
+}
+
+/** Shows one made here. Where it stays away, the phone's own settings hide them. */
+export async function showTest() {
+  const worker = await navigator.serviceWorker.ready;
+  await worker.showNotification("Test alert", { icon: "/icon-192.png", badge: "/badge-96.png", tag: "test" });
+}
+
+/** Takes the phone's own copy of an alert away once it was dealt with in the app. */
+export async function closeShown(dealt: (id: number) => boolean) {
+  try {
+    for (const shown of (await (await registration())?.getNotifications?.()) ?? [])
+      if (dealt(Number(shown.data?.id))) shown.close();
   } catch {
-    // Signing out must not wait on this.
+    // It stays until it is swiped away.
   }
 }
 
 /** Takes away what is still shown on this device, and the number on the app's icon: the next person may be another. */
 export async function clearShown() {
   try {
+    await globalThis.caches?.delete("alerts");
     await navigator.clearAppBadge?.();
     for (const shown of (await (await registration())?.getNotifications?.()) ?? []) shown.close();
   } catch {
@@ -114,44 +175,47 @@ export async function clearShown() {
   }
 }
 
-/** At each opening: puts right what the browser, the server or another person changed since. */
-export async function keepPush(client: OllieClient, me: string) {
-  const wanted = localStorage.getItem(PUSH_KEY);
-  const subscription = await held();
-  if (wanted !== me) {
-    if (wanted) {
-      localStorage.removeItem(PUSH_KEY);
-      await clearShown();
+/** Whenever the app comes into view: puts right what the browser, the server or another person changed since. */
+export const keepPush = (client: OllieClient, me: string) =>
+  alone(async () => {
+    const wanted = localStorage.getItem(PUSH_KEY);
+    const subscription = await held();
+    if (wanted !== me) {
+      if (wanted) {
+        localStorage.removeItem(PUSH_KEY);
+        await clearShown();
+      }
+      await subscription?.unsubscribe();
+      return;
     }
+    if (!(await registration()) || Notification.permission !== "granted") return;
+    const key = await pushKey(client);
+    if (!key) return;
+    if (subscription && madeWith(subscription, key)) {
+      const { items } = await client.push.list();
+      if (items.some(({ endpoint }) => endpoint === subscription.endpoint)) return;
+    }
+    // The server drops an address that the push service calls dead. The driver still wants them, so: a new one.
     await subscription?.unsubscribe();
-    return;
-  }
-  if (!(await registration()) || Notification.permission !== "granted") return;
-  const key = await pushKey(client);
-  if (!key) return;
-  if (subscription && madeWith(subscription, key)) {
-    const { items } = await client.push.list();
-    if (items.some(({ endpoint }) => endpoint === subscription.endpoint)) return;
-    // Taken off the list from another device: this one was to stop.
-    localStorage.removeItem(PUSH_KEY);
-    await subscription.unsubscribe();
-    return;
-  }
-  await subscription?.unsubscribe();
-  await subscribe(client, key);
-}
+    if (!wantsPush(me)) return;
+    await subscribe(client, key);
+    // Signed out or turned off meanwhile.
+    if (!wantsPush(me)) await dropPush(client);
+  });
+
+export const browserName = (agent = navigator.userAgent): string | undefined =>
+  (/Edg/.test(agent) && "Edge") ||
+  (/OPR|Opera/.test(agent) && "Opera") ||
+  (/SamsungBrowser/.test(agent) && "Samsung Internet") ||
+  (/Firefox|FxiOS/.test(agent) && "Firefox") ||
+  (/Chrome|CriOS/.test(agent) && "Chrome") ||
+  (/Safari/.test(agent) && "Safari") ||
+  undefined;
 
 /** "Chrome on Windows", from what a browser says of itself. */
 export function deviceName(agent: string | null): string {
   if (!agent) return "A device";
-  const browser =
-    (/Edg/.test(agent) && "Edge") ||
-    (/OPR|Opera/.test(agent) && "Opera") ||
-    (/SamsungBrowser/.test(agent) && "Samsung Internet") ||
-    (/Firefox|FxiOS/.test(agent) && "Firefox") ||
-    (/Chrome|CriOS/.test(agent) && "Chrome") ||
-    (/Safari/.test(agent) && "Safari") ||
-    "A browser";
+  const browser = browserName(agent) ?? "A browser";
   const system =
     (/iPhone/.test(agent) && "iPhone") ||
     (/iPad/.test(agent) && "iPad") ||

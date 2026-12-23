@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import { useNow, useTitle } from "../context.js";
 import { HoursRow } from "../hours/HoursPage.js";
+import { PhoneAlerts } from "../notices/PhoneAlerts.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { when } from "../time.js";
 import { TruckRow } from "../truck/TruckPage.js";
@@ -47,6 +48,7 @@ export function Home() {
     );
   return (
     <>
+      <PhoneAlerts quiet lost />
       <Banners news={news} />
       {current ? (
         <Run trip={current} />

@@ -19,3 +19,7 @@ export function pageOf(path: string | null | undefined): string | undefined {
   const [, kind = "", id] = /^\/(\w+)\/([\w-]+)$/.exec(path ?? "") ?? [];
   return id && Object.hasOwn(PAGES, kind) ? `${PAGES[kind]}/${id}` : undefined;
 }
+
+/** The unread ones, newest first, that came after the last one dealt with. */
+export const arrived = (list: Notice[] | undefined, upTo = 0): Notice[] =>
+  (list ?? []).filter(({ id, readAt }) => id > upTo && !readAt);

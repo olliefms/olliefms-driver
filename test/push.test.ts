@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import type { OllieClient } from "@olliefms/sdk";
 import { expect, it, vi } from "vitest";
+import { arrived, type Notice } from "../src/notices/model.js";
+import { dropLeft, dropPush, keepPush, noted, PUSH_KEY, setNoted } from "../src/notices/push.js";
 
 /** Presses an alert with the app closed, and gives the address it opens. */
 async function pressed(data: object): Promise<string> {
@@ -27,4 +30,110 @@ it("opens the driver's own page where the server names one, else the usual one",
   const path = (to: string) => new URLSearchParams(to.split("?")[1]).get("path");
   expect(path(await pressed({ id: 7, path: "/drivers/x", selfPath: "/me/driver" }))).toBe("/me/driver");
   expect(path(await pressed({ id: 7, path: "/trips/x" }))).toBe("/trips/x");
+});
+
+it("counts as arrived what is unread and later than the last one dealt with", () => {
+  const list = [
+    { id: 9, readAt: null },
+    { id: 8, readAt: "2026-12-23T17:00:00Z" },
+    { id: 7, readAt: null },
+    { id: 5, readAt: null },
+  ] as Notice[];
+  expect(arrived(list, 5).map(({ id }) => id)).toEqual([9, 7]);
+  expect(arrived(undefined, 5)).toEqual([]);
+});
+
+/** A browser and a server that hold push subscriptions. `slow` holds up the server's key. */
+function phone({ slow = Promise.resolve() }: { slow?: Promise<void> } = {}) {
+  const at = { browser: undefined as string | undefined, server: [] as string[], made: 0 };
+  const key = new Uint8Array([4, 1, 2, 3]);
+  const one = (endpoint: string) => ({
+    endpoint,
+    options: { applicationServerKey: key.buffer },
+    toJSON: () => ({ endpoint, keys: { p256dh: "p", auth: "a" } }),
+    unsubscribe: async () => {
+      at.browser = undefined;
+    },
+  });
+  const pushManager = {
+    getSubscription: async () => (at.browser ? one(at.browser) : null),
+    subscribe: async () => {
+      at.browser = `new-${++at.made}`;
+      return one(at.browser);
+    },
+  };
+  const worker = { pushManager, getNotifications: async () => [] };
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: { getRegistration: async () => worker, ready: Promise.resolve(worker) },
+  });
+  vi.stubGlobal("Notification", { permission: "granted" });
+  const client = {
+    push: {
+      key: async () => {
+        await slow;
+        return { publicKey: "BAECAw" };
+      },
+      list: async () => ({ items: at.server.map((endpoint) => ({ id: endpoint, endpoint })) }),
+      subscribe: async ({ endpoint }: { endpoint: string }) => void at.server.push(endpoint),
+      unsubscribe: async (id: string) => {
+        at.server = at.server.filter((kept) => kept !== id);
+      },
+    },
+  } as unknown as OllieClient;
+  return { at, client };
+}
+
+it("registers again a phone that the server or the browser lost, and leaves one that is known alone", async () => {
+  const { at, client } = phone();
+  localStorage.setItem(PUSH_KEY, "me");
+  at.browser = "old";
+  await keepPush(client, "me");
+  expect(at).toMatchObject({ browser: "new-1", server: ["new-1"] });
+  await keepPush(client, "me");
+  expect(at.made).toBe(1);
+  at.browser = undefined;
+  await keepPush(client, "me");
+  expect(at.browser).toBe("new-2");
+});
+
+it("leaves nothing behind when alerts are dropped while the phone is being registered", async () => {
+  let go = () => {};
+  const { at, client } = phone({ slow: new Promise((resolve) => (go = resolve)) });
+  localStorage.setItem(PUSH_KEY, "me");
+  at.browser = "old";
+  const keeping = keepPush(client, "me");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  localStorage.removeItem(PUSH_KEY);
+  await dropPush(client);
+  go();
+  await keeping;
+  expect(at).toMatchObject({ browser: undefined, server: [] });
+});
+
+it("stops the alerts of the person before", async () => {
+  const { at, client } = phone();
+  localStorage.setItem(PUSH_KEY, "other");
+  at.browser = "old";
+  await keepPush(client, "me");
+  expect(at.browser).toBeUndefined();
+  expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+});
+
+it("clears what a sign-out left behind, but not the alerts of a sign-in that ended by itself", async () => {
+  const { at } = phone();
+  localStorage.setItem(PUSH_KEY, "me");
+  at.browser = "old";
+  await dropLeft();
+  expect(at.browser).toBe("old");
+  localStorage.removeItem(PUSH_KEY);
+  await dropLeft();
+  expect(at.browser).toBeUndefined();
+});
+
+it("never goes back to an older alert as the last one dealt with", () => {
+  setNoted("me", 9);
+  setNoted("me", 5);
+  expect(noted("me")).toBe(9);
+  expect(noted("other")).toBeUndefined();
 });

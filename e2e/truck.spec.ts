@@ -126,7 +126,8 @@ test("the permit book opens without signal, pages and all, and goes with the sig
   await page.getByRole("link", { name: "More" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: /^Sign in/ })).toBeVisible(SOON);
-  expect(await pages()).toBe(0);
+  // The sign-out may still be on its way to another page.
+  await expect(async () => expect(await pages()).toBe(0)).toPass(SOON);
 });
 
 test("a trailer reported unsafe doesn't keep the other one on the truck", async ({ page }) => {

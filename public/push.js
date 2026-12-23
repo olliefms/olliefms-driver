@@ -7,17 +7,21 @@ self.addEventListener("push", (event) => {
   } catch {
     // Browsers insist that something is shown for every message.
   }
-  event.waitUntil(
-    self.registration.showNotification(sent.title || "Something new in the app", {
-      body: sent.body || "",
-      icon: "/icon-192.png",
-      badge: "/badge-96.png",
-      // The same one sent twice shows once.
-      tag: sent.id ? `notice-${sent.id}` : "notice",
-      requireInteraction: sent.urgency === "high",
-      data: sent,
-    }),
-  );
+  // For More, where it tells an alert that never came from one that the phone didn't show.
+  const noted = self.caches
+    ?.open("alerts")
+    .then((kept) => kept.put("/last-alert", new Response(`${Date.now()}`)))
+    .catch(() => {});
+  const shown = self.registration.showNotification(sent.title || "Something new in the app", {
+    body: sent.body || "",
+    icon: "/icon-192.png",
+    badge: "/badge-96.png",
+    // The same one sent twice shows once.
+    tag: sent.id ? `notice-${sent.id}` : "notice",
+    requireInteraction: sent.urgency === "high",
+    data: sent,
+  });
+  event.waitUntil(Promise.all([shown, noted]));
 });
 
 /** Asks an open page to go there. It answers only when nothing half filled in would be lost. */

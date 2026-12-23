@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { Me } from "../auth/session.js";
 import { useApp, useTitle } from "../context.js";
 import { phone, useInstallState } from "../install.js";
+import { dropLeft, dropPush } from "../notices/push.js";
 import { outbox } from "../outbox.js";
 import { plain } from "../problem.js";
 import { InstallSteps } from "./InstallSteps.js";
@@ -29,6 +30,7 @@ export function Notice({ title, children }: { title: string; children?: ReactNod
  * reach the app on the Home Screen, and only that one gets alerts.
  */
 export function SignedOut(props: { returnTo: string; ended: boolean; problem?: string | undefined }) {
+  useEffect(() => void dropLeft(), []);
   const { session } = useApp();
   const state = useInstallState();
   const [busy, setBusy] = useState(false);
@@ -74,6 +76,8 @@ export function NotADriver({ me }: { me: Me }) {
   const [waiting, setWaiting] = useState(0);
   useEffect(() => {
     void outbox.count(me.id).then(setWaiting);
+    // Whoever drove with this phone before gets no alerts on it now.
+    void dropPush();
   }, [me.id]);
   return (
     <Notice title="This app is for drivers">

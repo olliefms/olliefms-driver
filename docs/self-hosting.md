@@ -178,7 +178,16 @@ Send drivers the app's address. It takes them through three steps:
   change (its docs/operations/trips.md).
 - **Signing out** removes everything from the phone, and warns first if something
   isn't sent. If a sign-in ends by itself, unsent entries stay on the phone and go
-  out when the same driver signs in again.
+  out when the same driver signs in again. Its alerts go on until another person signs in there.
+- **Alerts.** While the app is open, a new alert also comes up over its menu. If the phone's alerts stop, for
+  example because the push service dropped the phone, the app turns them on again the next time it is opened, also
+  when the phone was taken off the driver's list of devices in the office app. To stop them for good, turn them off
+  under More on the phone, or sign out. Where the phone took the permission away, the app says so on its first page.
+  More says when an alert last reached the phone, and its "Test" shows one without the server. If a test stays away, the
+  phone's own settings hide alerts.
+- **Late alerts on Android.** Android can keep the browser asleep, and alerts then come only once it is opened, also for
+  the installed app, which gets them through the browser it was installed with. Set that browser's battery use to
+  Unrestricted: phone Settings, Apps, the browser, Battery. The app says so where alerts are turned on.
 - **Pay.** Alerts about pay and receipts say the amount, also on the lock screen.
   The app keeps nothing about pay on the phone, except receipts that aren't sent yet.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.

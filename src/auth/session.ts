@@ -14,7 +14,7 @@ import {
 import type { AppConfig } from "../config.js";
 import { forgetInspection } from "../inspect/draft.js";
 import { forgetKept } from "../kept.js";
-import { ASKED_KEY, clearShown, dropPush, PUSH_KEY } from "../notices/push.js";
+import { ASKED_KEY, clearShown, dropPush, NOTED_KEY, PUSH_KEY } from "../notices/push.js";
 import { outbox } from "../outbox.js";
 import { clearDraft } from "../scan/draft.js";
 
@@ -192,6 +192,8 @@ export function createSession(config: AppConfig): Session {
       } catch (e) {
         if (!(e instanceof OllieAuthError && e.signedOut)) throw new SignOutUnfinished();
       }
+      // First, or the app coming into view turns them on again.
+      localStorage.removeItem(PUSH_KEY);
       // While the server still knows who asks. This device may be somebody else's next.
       await dropPush(client);
       await clearShown();
@@ -202,8 +204,8 @@ export function createSession(config: AppConfig): Session {
         // Renewed a moment ago, then lost. What is left to do is on the sign-in page.
       }
       clear();
-      localStorage.removeItem(PUSH_KEY);
       localStorage.removeItem(ASKED_KEY);
+      localStorage.removeItem(NOTED_KEY);
       await outbox.clear(who);
       await clearDraft(who);
       forgetInspection();
@@ -213,12 +215,14 @@ export function createSession(config: AppConfig): Session {
     forget(ended = false) {
       const who = this.lastMe()?.id;
       clear();
-      void dropPush();
-      void clearShown();
       void forgetKept();
+      // One that ended by itself goes on with its alerts: they are still that driver's, until somebody else signs in.
       if (!ended) {
         localStorage.removeItem(PUSH_KEY);
+        void dropPush();
+        void clearShown();
         localStorage.removeItem(ASKED_KEY);
+        localStorage.removeItem(NOTED_KEY);
         // Where it ended by itself, what waits is sent when the same person is back.
         void outbox.clear(who);
         void clearDraft(who);
