@@ -6,6 +6,7 @@ import { useUnread } from "../notices/queries.js";
 import { outbox } from "../outbox.js";
 import { when } from "../time.js";
 import { useTrips } from "../trips/queries.js";
+import { CompanyLogo } from "../ui/CompanyLogo.js";
 import { Icon } from "../ui/Icon.js";
 import { hush, useSaid } from "./said.js";
 
@@ -81,6 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <header>
+        <CompanyLogo />
         <strong>
           {trip
             ? `Trip ${trip.tripNumber}${trip.truck ? `, truck ${trip.truck.unitNumber}` : ""}`

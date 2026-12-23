@@ -1,9 +1,10 @@
+import type { Body } from "@olliefms/sdk";
 import { store } from "./db.js";
 
 // What the driver entered and the server doesn't have yet. An entry is written to the browser's database
 // before anything else, so closing the app or losing signal loses nothing. Times go in the order they were
 // made: a departure means nothing before its arrival. Papers go beside them, so that a slow upload holds up no
-// arrival.
+// arrival, and with them what is said about a place.
 
 export type TimeField = "actualArrival" | "actualDeparture";
 
@@ -22,7 +23,18 @@ export type What =
       eta: string | null;
       notes: string | null;
     }
+  /** Something the next driver should know about the place. */
+  | { kind: "tip"; topic: TipTopic; answer: TipAnswer | null; text: string | null }
+  /** What the driver says of somebody's tip. `words` are that tip's. */
+  | { kind: "vote"; tip: string; verdict: "confirm" | "outdated"; words: string }
   | Paper;
+
+type NewTip = Body<"trips.leaveTip">;
+export type TipTopic = NewTip["topic"];
+export type TipAnswer = NonNullable<NewTip["answer"]>;
+
+/** Times and delays go in the order they were made. The rest goes beside them, and can be dropped by itself. */
+export const inOrder = ({ kind }: What): boolean => kind === "time" || kind === "delay";
 
 /** Photos of a paper, kept apart from the entry. */
 export interface Paper {
@@ -155,8 +167,8 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   let send: Send | undefined;
   let entries: Entry[] = [];
   const lanes = [
-    lane(LOCK, ({ what }) => what.kind !== "paper"),
-    lane(`${LOCK}.papers`, ({ what }) => what.kind === "paper"),
+    lane(LOCK, ({ what }) => inOrder(what)),
+    lane(`${LOCK}.papers`, ({ what }) => !inOrder(what)),
   ];
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */
   const loose = new Map<string, Entry>();
@@ -363,7 +375,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
           await drop(id);
           return true;
         }
-        if (found.what.kind === "paper" && nobodySends) {
+        if (!inOrder(found.what) && nobodySends) {
           await drop(id);
           return true;
         }

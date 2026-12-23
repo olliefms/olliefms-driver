@@ -1,8 +1,11 @@
 import type { Result } from "@olliefms/sdk";
+import type { TipAnswer, TipTopic } from "../outbox.js";
+import { DAY } from "../time.js";
+import type { Stop, Trip } from "./model.js";
 
 export type Tip = Result<"trips.tips">["items"][number]["tips"][number];
 
-export const TOPIC: Record<Tip["topic"], string> = {
+export const TOPIC: Record<TipTopic, string> = {
   hazard: "Hazard",
   entrance: "Entrance",
   check_in: "Check-in",
@@ -16,7 +19,7 @@ export const TOPIC: Record<Tip["topic"], string> = {
   other: "Other",
 };
 
-const ANSWER: Record<NonNullable<Tip["answer"]>, string> = {
+export const ANSWER: Record<TipAnswer, string> = {
   on_site: "On site",
   nearby: "Nearby",
   none: "None",
@@ -35,3 +38,21 @@ const ANSWER: Record<NonNullable<Tip["answer"]>, string> = {
 /** "Ask first. Lot closes at 10." */
 export const answerOf = ({ answer, text }: Pick<Tip, "answer" | "text">): string =>
   [answer && ANSWER[answer], text].filter(Boolean).join(". ");
+
+/** The quick answers a topic takes. The others are told in words. */
+export const ANSWERS: Partial<Record<TipTopic, TipAnswer[]>> = {
+  waiting: ["on_site", "nearby", "none"],
+  backing: ["easy", "tight", "blind_side"],
+  restroom: ["inside", "portable", "none"],
+  overnight_parking: ["yes", "ask_first", "no"],
+  lumper: ["required", "optional", "none"],
+  scale: ["yes", "no"],
+};
+
+const MONTH = 30 * DAY;
+/** The server takes tips from a driver who was sent there, for a month after. */
+export const mayTell = (trip: Trip, stop: Stop, now = Date.now()): boolean =>
+  !!stop.facility &&
+  (!stop.skipped || !!stop.actualArrival) &&
+  !["planned", "assigned"].includes(trip.status) &&
+  now - Date.parse(stop.actualDeparture ?? stop.actualArrival ?? new Date(now).toISOString()) < MONTH;

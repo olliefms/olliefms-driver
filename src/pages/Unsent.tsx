@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useApp, useEntries, useMe, useOnline, useTitle } from "../context.js";
-import { type Entry, outbox } from "../outbox.js";
+import { type Entry, inOrder, outbox } from "../outbox.js";
 import { readDraft, setDraft } from "../scan/draft.js";
 import { withdraw } from "../scan/withdraw.js";
 import { Back } from "../shell/Shell.js";
 import { when } from "../time.js";
+import { answerOf, TOPIC } from "../trips/tips.js";
 import { money } from "../ui/money.js";
 import { Sure } from "../ui/Sure.js";
 
@@ -23,6 +24,9 @@ export function entryWords({ what, timezone, undone }: Entry): string {
   if (what.kind === "paper")
     return what.receipt ? `${what.label}, ${money(what.receipt.amount)}` : what.label;
   if (what.kind === "delay") return `Delayed, ${DELAY[what.reason]}`;
+  if (what.kind === "tip") return `Tip, ${TOPIC[what.topic]}: ${answerOf(what)}`;
+  if (what.kind === "vote")
+    return `${what.verdict === "confirm" ? "Still right" : "Out of date"}, ${what.words}`;
   const name = what.field === "actualArrival" ? "Arrived" : "Departed";
   if (undone && what.to) return `Undo: ${name.toLowerCase()} ${when(what.to, timezone)}`;
   return what.to ? `${name} ${when(what.to, timezone)}` : `${name}: cleared`;
@@ -102,7 +106,7 @@ function Waiting({ entry, online }: { entry: Entry; online: boolean }) {
           {stopped}
         </p>
       )}
-      {(problem || paper) && (
+      {(problem || !inOrder(what)) && (
         <div className="three">
           {problem && (
             <button type="button" className="button" disabled={busy} onClick={() => void outbox.retry(id)}>

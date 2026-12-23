@@ -215,3 +215,29 @@ it("sends a rejected receipt back, as it was or with another amount, once", asyn
     refused: expect.stringContaining("decided"),
   });
 });
+
+it("leaves a tip, and not twice when it may have got there days ago", async () => {
+  const leaveTip = vi.fn(async () => ({}));
+  const tips = { items: [{ stopIds: ["a"], tips: [{ mine: true, topic: "entrance", text: "Use gate 4" }] }] };
+  const client = { trips: { leaveTip, tips: async () => tips } } as unknown as OllieClient;
+  const tip = { kind: "tip", topic: "entrance", answer: null, text: "Use gate 4" } as const;
+  expect(await send(client, entry({ what: tip }))).toBe("done");
+  expect(leaveTip).toHaveBeenCalledWith(
+    "t",
+    "a",
+    { topic: "entrance", answer: null, text: "Use gate 4" },
+    { idempotencyKey: "k" },
+  );
+  const old = { tried: true, at: Date.now() - 2 * 86_400_000 };
+  expect(await send(client, entry({ what: tip, ...old }))).toBe("done");
+  expect(leaveTip).toHaveBeenCalledOnce();
+  expect(await send(client, entry({ what: { ...tip, text: "Use gate 5" }, ...old }))).toBe("done");
+  expect(leaveTip).toHaveBeenCalledTimes(2);
+});
+
+it("lets go of a vote on a tip that is gone", async () => {
+  const gone = new OllieApiError("trips.voteOnTip", 404, { type: "https://olliefms.org/problems/not-found" });
+  const client = { trips: { voteOnTip: async () => Promise.reject(gone) } } as unknown as OllieClient;
+  const vote = { kind: "vote", tip: "x", verdict: "confirm", words: "Scale: Yes" } as const;
+  expect(await send(client, entry({ what: vote }))).toBe("done");
+});
