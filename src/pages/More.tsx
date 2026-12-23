@@ -35,6 +35,11 @@ export function More() {
             <b>Hours</b>
           </Link>
         )}
+        {can(me, "drivers.getOwn") && (
+          <Link className="row" to="/license">
+            <b>License and medical card</b>
+          </Link>
+        )}
         <Link className="row" to="/trips/past">
           <b>Past trips</b>
         </Link>

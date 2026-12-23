@@ -18,6 +18,7 @@ import { AskForAlerts, useAsksForAlerts } from "./notices/AskForAlerts.js";
 import { useAlertsLive, useKeptPush } from "./notices/queries.js";
 import { outbox } from "./outbox.js";
 import { About } from "./pages/About.js";
+import { License } from "./pages/License.js";
 import { More } from "./pages/More.js";
 import { NotADriver, Notice, SignedOut } from "./pages/SignedOut.js";
 import { Unsent } from "./pages/Unsent.js";
@@ -144,6 +145,7 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/open" element={<OpenAlert />} />
           <Route path="/unsent" element={<Unsent />} />
+          <Route path="/license" element={<License />} />
           <Route path="/more" element={<More />} />
           <Route path="*" element={<Plain title="Page not found" />} />
         </Routes>

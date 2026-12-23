@@ -151,6 +151,9 @@ Send drivers the app's address. It takes them through three steps:
 - **Permit book.** The app keeps every page of it on the phone, so it opens without
   signal at a roadside inspection. That can include the driver's own papers. The pages
   go when the driver signs out or the paper leaves the book.
+- **License and medical card.** The driver sees what the office has on file and when it runs
+  out, but not the license number, and none of it is kept on the phone. A reminder on the
+  lock screen opens this page, with server `541a2fb` or later.
 - **Corrections.** A time that reaches the server late doesn't replace one that
   somebody entered meanwhile. The driver is told, and can send it again or drop it.
 - **Location.** The app never reads the phone's location. Automatic arrivals come
