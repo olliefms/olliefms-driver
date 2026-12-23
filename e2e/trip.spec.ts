@@ -143,6 +143,19 @@ test("an added and a moved stop show old beside new until the driver has read th
   await expect(page.getByRole("link", { name: /2 changes/ })).toBeHidden();
 });
 
+test("a stop taken off the trip is named with the time it had there", async ({ page }) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  const [first] = (await world.read()).stops;
+  await office("PATCH", `trips/${world.trip.id}`, { stops: [{ id: first.id }] });
+  await page.getByRole("link", { name: /Removed/ }).click(SOON);
+  const changes = page.getByRole("region", { name: "Changes" });
+  await expect(changes).toContainText(`Halden ${world.tag}`);
+  // Memphis, though the stop that is left is in Louisville.
+  await expect(changes.locator("s")).toHaveText(/ C[SD]T$/);
+});
+
 test("Got it reaches dispatch once there is signal, and not for a change made meanwhile", async ({
   page,
   context,
