@@ -17,6 +17,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - `src/pay/`: statements, and receipts with what became of them.
 - `src/notices/`: alerts: the list, and Web Push. `public/push.js` is the service worker's part of it.
 - `src/shell/`: the frame, and the line that says what was just done.
+- `src/hours/`: what is left on the driver's log, typed in by them, and the server's plan for the trip. For planning, never a log.
 - `src/truck/`: the truck, its trailers and defects, and the permit book, whose pages `book.ts` keeps on the phone.
 - `src/theme/`: themes, in the office app's format. `company.ts` puts the company's main color into one.
 - `test/`: Vitest. `e2e/`: Playwright, against a real server.

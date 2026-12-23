@@ -49,6 +49,8 @@ export type What =
     }
   /** The driver has seen a defect somebody reported. */
   | { kind: "seen"; defect: string; words: string }
+  /** What is left on the driver's log, for planning. */
+  | { kind: "hours"; hours: Body<"hos.hours.create"> & { asOf: string } }
   | Paper;
 
 /** How the server is told which trailer. */
@@ -63,7 +65,7 @@ export type TipAnswer = NonNullable<NewTip["answer"]>;
 
 const ofTrip = ({ kind }: What): boolean => kind === "time" || kind === "delay";
 const ofPlace = ({ kind }: What): boolean => kind === "tip" || kind === "vote";
-const ofTruck = ({ kind }: What): boolean => ["hook", "drop", "defect", "seen"].includes(kind);
+const ofTruck = ({ kind }: What): boolean => ["hook", "drop", "defect", "seen", "hours"].includes(kind);
 /** Nothing else hangs on it, so it can be dropped by itself. */
 export const byItself = (what: What): boolean => !ofTrip(what);
 

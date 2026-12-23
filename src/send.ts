@@ -142,6 +142,11 @@ export async function sendEntry(
       }
       return outcome;
     }
+    if (what.kind === "hours") {
+      await client.hos.hours.create(what.hours, { idempotencyKey });
+      await queries.invalidateQueries({ queryKey: ["hours"] });
+      return "done";
+    }
     if (isOfTruck(what)) {
       const forgotten = !!entry.tried && Date.now() - entry.at > REMEMBERED;
       const outcome = await sendOfTruck(client, entry, what, forgotten, pages);

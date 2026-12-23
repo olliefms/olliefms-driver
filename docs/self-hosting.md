@@ -137,6 +137,11 @@ Send drivers the app's address. It takes them through three steps:
   whether someone else's is still right. Drivers don't see who left one; the office
   does, and can correct or hide it. Tips written without signal wait on the phone like
   the rest, but count from when they are sent. Removing one needs a connection.
+- **Hours.** A driver can type in the drive, shift and cycle time left on their ELD or
+  paper log, and see the server's plan for the trip: breaks, rests and when each stop
+  is reached. The app is no ELD and keeps no record of duty status. Hours typed without
+  signal count from when they were typed. Set the fleet's 60 or 70 hour cycle on the server
+  (its docs/operations/hours-of-service.md).
 - **Truck.** A driver seated in a truck can hook and drop its trailers, report a defect
   with photos, confirm the ones already open, and open the permit book. A defect
   reported as not safe to drive takes the truck or trailer out of service at once.

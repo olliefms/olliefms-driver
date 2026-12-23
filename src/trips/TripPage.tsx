@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useNow, useTitle } from "../context.js";
+import { HoursRow } from "../hours/HoursPage.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { when } from "../time.js";
 import { TruckRow } from "../truck/TruckPage.js";
@@ -56,6 +57,7 @@ export function Home() {
         </>
       )}
       <TruckRow />
+      <HoursRow />
       {next.length > 0 && (
         <section className="card list" aria-labelledby="next">
           <h2 id="next">Next</h2>
