@@ -141,9 +141,11 @@ export function App(props: {
   app: Install;
   /** What to show until the server answers, from when it last did. */
   kept?: Parameters<typeof bringBack>[1];
+  /** The same, where the phone was slow to say. */
+  late?: Promise<Parameters<typeof bringBack>[1]>;
   signInProblem?: string;
 }) {
-  const { app, kept = [], signInProblem } = props;
+  const { app, kept = [], late, signInProblem } = props;
   const [queries] = useState(() => {
     const made = new QueryClient({
       defaultOptions: { queries: { staleTime: 15_000, networkMode: "always" } },
@@ -152,6 +154,12 @@ export function App(props: {
     bringBack(made, kept);
     return made;
   });
+  useEffect(() => {
+    const mine = app.session.signInId();
+    void late?.then((rows) => {
+      if (app.session.signInId() === mine) bringBack(queries, rows);
+    });
+  }, [app, late, queries]);
   // What was read as one person must not be there for the next.
   useEffect(
     () =>

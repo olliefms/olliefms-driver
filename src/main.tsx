@@ -6,7 +6,7 @@ import { App } from "./app.js";
 import { CALLBACK_PATH, createSession } from "./auth/session.js";
 import { HostUnreachable, loadConfig } from "./config.js";
 import { watchInstall } from "./install.js";
-import { readKept } from "./kept.js";
+import { readKept, soon } from "./kept.js";
 import { Legal } from "./pages/Legal.js";
 import { applyTheme, loadTheme } from "./theme/apply.js";
 import { BUILTIN } from "./theme/builtin.js";
@@ -46,11 +46,13 @@ async function start() {
       }
       history.replaceState(null, "", next);
     }
-    const kept = session.signedIn() ? await readKept(session.signInId()) : [];
+    const reading = session.signedIn() ? readKept(session.signInId()) : Promise.resolve([]);
+    const kept = await Promise.race([reading, soon()]);
     root.render(
       <StrictMode>
         <App
-          kept={kept}
+          kept={kept ?? []}
+          {...(kept ? {} : { late: reading })}
           app={{ config, theme, session, justSignedIn, ...(themeProblem ? { themeProblem } : {}) }}
           {...(signInProblem ? { signInProblem } : {})}
         />

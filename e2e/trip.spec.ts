@@ -67,6 +67,17 @@ test("without signal, times are kept through a restart and sent in order later",
   await page.getByRole("button", { name: "Arrive", exact: true }).click();
   await page.getByRole("button", { name: "Depart", exact: true }).click();
   await expect(page.getByText("2 waiting to send")).toBeVisible();
+  // A phone's storage can be slow to answer after a restart.
+  await page.addInitScript(() => {
+    const ready = Date.now() + 1_500;
+    const was = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete") as PropertyDescriptor;
+    Object.defineProperty(IDBTransaction.prototype, "oncomplete", {
+      ...was,
+      set(act: () => void) {
+        was.set?.call(this, () => setTimeout(act, Math.max(0, ready - Date.now())));
+      },
+    });
+  });
   await page.reload();
   await expect(page.getByRole("heading", { name: `Halden ${world.tag}` })).toBeVisible();
   await expect(page.getByText("2 waiting to send")).toBeVisible();
