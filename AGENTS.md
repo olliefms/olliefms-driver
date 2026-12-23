@@ -56,7 +56,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
   `session.ts`. The outbox outlasts a sign-in that ended by itself, and knows whose it is.
 - **Nothing the server sends stays in the browser's own cache:** both clients in `session.ts` fetch with `no-store`.
 - What can't be undone goes behind `ui/Sure.tsx`, which a double tap can't get through.
-- **Every server call goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
+- **Every server call but `src/company.ts` goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
   it; then set `e2e/server-version` to the commit in its `spec/server.json`.
 - **No inline scripts or styles, and no other hosts:** the policy in the `Caddyfile` refuses them.
 - Colors come only from the theme's variables, in pairs that `src/theme/theme.ts` checks.

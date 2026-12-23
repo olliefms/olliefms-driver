@@ -10,8 +10,8 @@ export interface Company {
 }
 
 const KEY = "olliefms-driver.company";
-/** The page doesn't wait longer than this to say whose it is. */
-const PATIENCE = 2_000;
+/** An answer is worth having for the next time too, however slow the signal. */
+const LONGEST = 15_000;
 const HEX = /^#[0-9a-f]{6}$/i;
 const LOGO = /^\/brand\/logo\/[0-9a-f]{64}\.(png|jpg|webp)$/;
 
@@ -37,13 +37,25 @@ function kept(server: string): Company | null | undefined {
   }
 }
 
+/** Keeps it for the page before the next sign-in, also where this phone was signed in before it could be asked. */
+export function rememberCompany(server: string, brand: unknown) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ from: server, answer: { brand } }));
+  } catch {
+    // No room. It is asked again next time.
+  }
+}
+
 /** No company has this address, which a server for many says with an empty 404. */
 export const NOBODY = "nobody";
 
 /** Not through the SDK: that empty answer is what counts, and it comes before anybody is signed in. */
 export async function askCompany(server: string): Promise<Company | typeof NOBODY | null> {
   try {
-    const res = await fetch(`${server}/v1/brand`, { signal: AbortSignal.timeout(PATIENCE) });
+    const res = await fetch(`${server}/v1/brand`, {
+      signal: AbortSignal.timeout(LONGEST),
+      cache: "no-store",
+    });
     if (res.status === 404 && !(await res.text())) {
       localStorage.removeItem(KEY);
       return NOBODY;
@@ -51,18 +63,14 @@ export async function askCompany(server: string): Promise<Company | typeof NOBOD
     // A server from before it could say asks for a sign-in.
     if (!res.ok) throw new Error(`${res.status}`);
     const answer = await res.json();
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ from: server, answer }));
-    } catch {
-      // No room. It is asked again next time.
-    }
+    rememberCompany(server, answer?.brand ?? null);
     return companyOf(answer, server);
   } catch {
     return kept(server) ?? null;
   }
 }
 
-/** The company to show where nobody is signed in. Undefined until that is known. */
+/** The company to show outside the menu. Undefined until that is known. */
 export function useCompany(): Company | typeof NOBODY | null | undefined {
   const { config, session } = useApp();
   const signedIn = useSyncExternalStore(session.onChange, session.signedIn);
@@ -72,5 +80,7 @@ export function useCompany(): Company | typeof NOBODY | null | undefined {
     enabled: !signedIn,
     placeholderData: () => kept(config.server),
   });
-  return signedIn ? (data ?? null) : data;
+  if (!signedIn) return data;
+  const { brand } = session.lastMe() ?? {};
+  return companyOf({ brand }, config.server) ?? data ?? null;
 }

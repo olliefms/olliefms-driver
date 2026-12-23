@@ -142,8 +142,7 @@ for two companies installs the app from both.
 
 Send only `*.driver.example.com` to the app. It takes the first part of any longer name for a company, so
 `driver.example.com` itself, or a hosting provider's own address for the container, would show a sign-in page that
-can't work. An IP address or a short name such as `localhost` says "No company goes with this address".
-Where the server has no such tenant, the app says "There is no company at this address." If drivers
+can't work. An IP address or a short name such as `localhost` says "No company goes with this address". If drivers
 already use the app at `driver.example.com`, have them install it again from their company's address.
 
 ### Without Docker
@@ -245,7 +244,7 @@ Send drivers the app's address. It takes them through three steps:
   not proof that the driver read it. A press without signal is sent later, and covers only what
   was on the screen: a change made meanwhile asks again. The server decides what counts as a
   change (its docs/operations/trips.md).
-- **Signing out** removes everything from the phone except the company's name, color and logo address, and warns first if something
+- **Signing out** removes everything from the phone except the company's name, color and logo address and the choice of light or dark, and warns first if something
   isn't sent. If a sign-in ends by itself, unsent entries stay on the phone and go
   out when the same driver signs in again. Its alerts go on until another person signs in there.
 - **Alerts.** While the app is open, a new alert also comes up over its menu. If the phone's alerts stop, for

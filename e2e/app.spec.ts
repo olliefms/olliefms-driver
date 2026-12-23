@@ -201,7 +201,8 @@ test("signing out says what would be lost, and leaves nothing for the next perso
       keys: Object.keys(localStorage),
     };
   });
-  expect(left).toEqual({ kept: 0, outbox: 0, pages: 0, keys: [] });
+  // The company is what the sign-in page tells anyone.
+  expect(left).toEqual({ kept: 0, outbox: 0, pages: 0, keys: ["olliefms-driver.company"] });
 });
 
 test("an account with no driver is told so", async ({ page }) => {
@@ -243,7 +244,52 @@ test("says so where no company has the address, and offers no sign-in or install
   );
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "There is no company at this address." })).toBeVisible();
-  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Sign in/ })).toHaveCount(0);
+  await expect(page.getByText("Put the app on your phone")).toHaveCount(0);
+  await page.unroute(`${SERVER}/v1/brand`);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: /Sign in/ })).toBeVisible();
+});
+
+test("on a slow signal the page doesn't wait for the company, and shows it once it is told", async ({
+  page,
+}) => {
+  await page.route(`${SERVER}/v1/brand`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    await route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: { brand: { name: "Summit Freight", mainColor: null, logoUrl: null } },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Sign in/ })).toBeEnabled();
+  await expect(page.locator(".brand:not(.unknown)")).toHaveText("OllieFMS Driver");
+  await expect(page.locator(".brand")).toHaveText("Summit Freight", { timeout: 10_000 });
+});
+
+test("a sign-in that ends by itself leaves the page in the company's color", async ({ page }) => {
+  const world = await driverWithTrip();
+  // Not set on the server, which other tests share.
+  await page.route(`${SERVER}/v1/me`, async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    await route.fulfill({ response, json: { ...me, brand: { ...me.brand, mainColor: "#c8102e" } } });
+  });
+  await signIn(page, world.username);
+  await expect(page.locator(".shell > header")).toHaveCSS("background-color", "rgb(200, 16, 46)");
+  await page.route(`${SERVER}/v1/**`, (route) =>
+    route.fulfill({ status: 401, json: { status: 401 }, headers: { "access-control-allow-origin": "*" } }),
+  );
+  await page.route(`${SERVER}/**/token`, (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: "invalid_grant" },
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
+  await page.reload();
+  await expect(page.getByText("You were signed out.")).toBeVisible();
+  await expect(page.locator(".brand")).toHaveCSS("background-color", "rgb(200, 16, 46)");
 });
 
 test("the app wears the company's color and logo", async ({ page }) => {

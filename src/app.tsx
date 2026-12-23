@@ -9,7 +9,7 @@ import {
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import type { Me } from "./auth/session.js";
-import { NOBODY, useCompany } from "./company.js";
+import { NOBODY, rememberCompany, useCompany } from "./company.js";
 import { AppContext, type App as Install, MeContext, useApp } from "./context.js";
 import { EnterHours } from "./hours/EnterHours.js";
 import { HoursPage } from "./hours/HoursPage.js";
@@ -53,7 +53,7 @@ const overBecause = (e: unknown) =>
   (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
 
 function Pages({ signInProblem }: { signInProblem?: string }) {
-  const { session, theme } = useApp();
+  const { config, session, theme } = useApp();
   const signedIn = useSyncExternalStore(session.onChange, session.signedIn);
   const [ended, setEnded] = useState(false);
   const location = useLocation();
@@ -77,6 +77,11 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   // An older server says nothing of it.
   const color = (who ? who.brand?.mainColor : told !== NOBODY && told?.color) || null;
   useLayoutEffect(() => setCompanyColor(theme, color), [theme, color]);
+
+  const brand = who?.brand;
+  useEffect(() => {
+    if (brand) rememberCompany(config.server, brand);
+  }, [brand, config.server]);
 
   const about = location.pathname === "/about";
   if (!signedIn || over)
