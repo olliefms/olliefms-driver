@@ -46,6 +46,8 @@ test("the first sign-in asks once to show alerts on the phone", async ({ page, c
   await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "More" }).click();
   await expect(page.getByText("Alerts on this phone")).toBeVisible();
+  await page.getByRole("button", { name: "Test" }).click();
+  await expect(page.getByText(/No test alert/)).toBeVisible();
   await page.getByRole("button", { name: "Turn off" }).click();
   await expect(page.getByRole("button", { name: "Turn on alerts" })).toBeVisible();
 });
@@ -112,6 +114,7 @@ test("the installed service worker shows a push and opens its trip", async ({ pa
     return notice?.title;
   }, world.trip.id);
   expect(shown).toBe("New trip");
+  expect(await page.evaluate(async () => (await caches.match("/last-alert"))?.text())).toMatch(/^\d{13}$/);
   await expect(page).toHaveURL(new RegExp(`/trips/${world.trip.id}$`));
 });
 

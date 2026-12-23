@@ -192,6 +192,8 @@ export function createSession(config: AppConfig): Session {
       } catch (e) {
         if (!(e instanceof OllieAuthError && e.signedOut)) throw new SignOutUnfinished();
       }
+      // First, or the app coming into view turns them on again.
+      localStorage.removeItem(PUSH_KEY);
       // While the server still knows who asks. This device may be somebody else's next.
       await dropPush(client);
       await clearShown();
@@ -202,7 +204,6 @@ export function createSession(config: AppConfig): Session {
         // Renewed a moment ago, then lost. What is left to do is on the sign-in page.
       }
       clear();
-      localStorage.removeItem(PUSH_KEY);
       localStorage.removeItem(ASKED_KEY);
       localStorage.removeItem(NOTED_KEY);
       await outbox.clear(who);
@@ -217,9 +218,9 @@ export function createSession(config: AppConfig): Session {
       void forgetKept();
       // One that ended by itself goes on with its alerts: they are still that driver's, until somebody else signs in.
       if (!ended) {
+        localStorage.removeItem(PUSH_KEY);
         void dropPush();
         void clearShown();
-        localStorage.removeItem(PUSH_KEY);
         localStorage.removeItem(ASKED_KEY);
         localStorage.removeItem(NOTED_KEY);
         // Where it ended by itself, what waits is sent when the same person is back.

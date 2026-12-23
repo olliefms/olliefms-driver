@@ -221,7 +221,7 @@ test("a trip given to somebody else can still be read about and confirmed", asyn
   await page.getByRole("button", { name: "Got it" }).click();
   await expect(page.getByRole("heading", { name: "No trip yet" })).toBeVisible();
   await expect(page.getByText("All sent")).toBeVisible(SOON);
-  await expect(page.getByRole("link", { name: /no longer yours/ })).toBeHidden();
+  await expect(page.getByRole("main").getByRole("link", { name: /no longer yours/ })).toBeHidden();
 });
 
 test("a canceled trip says so, and an alert opens it", async ({ page }) => {

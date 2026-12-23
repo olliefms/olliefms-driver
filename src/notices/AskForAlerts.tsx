@@ -5,7 +5,7 @@ import type { Me } from "../auth/session.js";
 import { useApp } from "../context.js";
 import { Notice } from "../pages/SignedOut.js";
 import { plain } from "../problem.js";
-import { usePhoneAlerts } from "./PhoneAlerts.js";
+import { Awake, usePhoneAlerts } from "./PhoneAlerts.js";
 import { ASKED_KEY, turnOn } from "./push.js";
 
 /** Whether to ask now: only as part of signing in, so that nothing covers a trip already on screen. */
@@ -40,6 +40,7 @@ export function AskForAlerts({ me, publicKey, close }: { me: Me; publicKey: stri
   return (
     <Notice title="Get alerts on this phone">
       <p>New trips, added stops, cancellations and warnings about your stops, even when the app is closed.</p>
+      <Awake />
       {problem && (
         <p className="warn box" role="alert">
           {problem}
@@ -52,9 +53,9 @@ export function AskForAlerts({ me, publicKey, close }: { me: Me; publicKey: stri
         onClick={async () => {
           setBusy(true);
           try {
-            await turnOn(client, me.id, publicKey);
+            const now = await turnOn(client, me.id, publicKey);
             // Or the first page says that they stopped.
-            await queries.invalidateQueries({ queryKey: ["push"] });
+            if (now === "on") queries.setQueryData(["push", me.id], { state: now, key: publicKey });
             close();
           } catch (e) {
             setProblem(plain(e, "This phone's push service didn't answer."));

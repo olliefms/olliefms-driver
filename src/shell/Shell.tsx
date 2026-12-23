@@ -94,8 +94,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <main ref={main} tabIndex={-1}>
         {children}
       </main>
-      <Arrived />
       <Saying />
+      <Arrived />
       <nav aria-label="Main">
         <NavLink to="/" end className={({ isActive }) => (isActive || onTrip ? "active" : "")}>
           <Icon name="trip" />
