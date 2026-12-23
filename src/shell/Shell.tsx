@@ -37,7 +37,7 @@ function Net() {
   if (out)
     return (
       <span className="net warn">
-        {!online ? "No signal" : closed ? "Account closed" : "Can't connect"}
+        {!online ? "No signal" : closed ? `Account ${closed}` : "Can't connect"}
         {trips.dataUpdatedAt > 0 && `, as of ${when(trips.dataUpdatedAt)}`}
       </span>
     );
@@ -48,11 +48,12 @@ function Net() {
 function Closed() {
   const queries = useQueryClient();
   const [busy, setBusy] = useState(false);
-  if (!useClosed()) return null;
+  const closed = useClosed();
+  if (!closed) return null;
   return (
     <div className="closed" role="status">
       <span>
-        <b>Your company's account is closed.</b> What you enter is kept on this phone until it opens again.
+        <b>Your company's account is {closed}.</b> What you enter is kept on this phone until it opens again.
       </span>
       <button
         type="button"

@@ -25,7 +25,7 @@ const newBox = () => {
 afterEach(async () => {
   // Or it would send again, and find the account closed, during the next test.
   for (const box of boxes.splice(0)) await box.open(null);
-  setClosed(false);
+  setClosed(null);
 });
 
 it("asks a closed company's server once, and then only who is signed in", async () => {
@@ -40,11 +40,21 @@ it("asks a closed company's server once, and then only who is signed in", async 
   // No answer about what was entered.
   expect(refused(failed)).toBe(false);
   expect(plain(failed)).toBe("Your company's account is closed.");
-  expect(closedNow()).toBe(true);
+  expect(closedNow()).toBe("closed");
   await client.trips.get("t").catch(() => {});
   expect(send).toHaveBeenCalledTimes(1);
   await client.me.get();
   expect(send).toHaveBeenCalledTimes(2);
+});
+
+it("takes a suspended company's refusal for no answer either", async () => {
+  const send = vi.fn(async () => problem(403, "tenant-suspended"));
+  const failed = await clientOf(send)
+    .trips.get("t")
+    .catch((e) => e);
+  expect(refused(failed)).toBe(false);
+  expect(plain(failed)).toBe("Your company's account is suspended.");
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 it("leaves every other refusal as it is", async () => {
@@ -52,14 +62,14 @@ it("leaves every other refusal as it is", async () => {
     .trips.get("t")
     .catch((e) => e);
   expect(refused(failed)).toBe(true);
-  expect(closedNow()).toBe(false);
+  expect(closedNow()).toBeNull();
 });
 
 it("reads it from who is signed in, and takes an older server's company as open", () => {
-  expect(closedIn({ company: { status: "closed" } })).toBe(true);
-  expect(closedIn({ company: { status: "active" } })).toBe(false);
-  expect(closedIn({})).toBe(false);
-  expect(closedIn(undefined)).toBe(false);
+  expect(closedIn({ company: { status: "closed" } })).toBe("closed");
+  expect(closedIn({ company: { status: "active" } })).toBeNull();
+  expect(closedIn({})).toBeNull();
+  expect(closedIn(undefined)).toBeNull();
 });
 
 const shelf = (rows = new Map<string, Entry>()) => ({
@@ -80,7 +90,7 @@ const hold = async (client: OllieClient) => {
   const box = newBox();
   await box.open("dale", (one) => sendEntry(client, new QueryClient(), one));
   await box.add(delay);
-  await vi.waitFor(() => expect(closedNow()).toBe(true));
+  await vi.waitFor(() => expect(closedNow()).toBe("closed"));
   return box;
 };
 
@@ -102,17 +112,35 @@ it("does so where an earlier try got no answer", async () => {
   expect(box.entries()).toMatchObject([{ tried: true }]);
 });
 
+it("sends what waited for days without ever leaving the phone", async () => {
+  const send = vi.fn(async () => new Response("{}", { headers: { "content-type": "application/json" } }));
+  const client = clientOf(send);
+  const box = newBox();
+  setClosed("suspended");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    await box.open("dale", (one) => sendEntry(client, new QueryClient(), one));
+    await box.add(delay);
+    vi.setSystemTime(Date.now() + 3 * 86_400_000);
+    setClosed(null);
+    await vi.waitFor(() => expect(box.entries()).toEqual([]));
+    expect(send).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("holds what is entered while the account is closed, and sends it once it opens", async () => {
   const box = createOutbox(shelf());
   const send = vi.fn(async () => "done" as const);
-  setClosed(true);
+  setClosed("closed");
   await box.open("dale", send);
   await box.add(delay);
   await box.flush();
   expect(send).not.toHaveBeenCalled();
   expect(box.entries()).toMatchObject([{ what: { kind: "delay" } }]);
   expect(box.entries()[0]?.problem).toBeUndefined();
-  setClosed(false);
+  setClosed(null);
   await vi.waitFor(() => expect(box.entries()).toEqual([]));
   expect(send).toHaveBeenCalledOnce();
 });

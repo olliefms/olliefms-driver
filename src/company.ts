@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
+import { closedBy, setClosed } from "./closed.js";
 import { useApp } from "./context.js";
 
 /** The company as the server's sign-in page shows it, which the server tells anyone. */
@@ -56,6 +57,8 @@ export async function askCompany(server: string): Promise<Company | typeof NOBOD
       signal: AbortSignal.timeout(LONGEST),
       cache: "no-store",
     });
+    const why = await closedBy(res);
+    if (why || res.ok || res.status === 404) setClosed(why);
     if (res.status === 404 && !(await res.text())) {
       localStorage.removeItem(KEY);
       return NOBODY;

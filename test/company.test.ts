@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { closedNow, setClosed } from "../src/closed.js";
 import { askCompany, companyOf, NOBODY } from "../src/company.js";
 
 const SERVER = "https://api.example.com";
@@ -38,4 +39,17 @@ it("remembers the company for when there is no signal, for the same server only"
   });
   expect(await askCompany(SERVER)).toEqual({ name: "Acme" });
   expect(await askCompany("https://other.example.com")).toBeNull();
+});
+
+it("notices a suspended company, until the server says otherwise", async () => {
+  answers(Response.json({ type: "https://olliefms.org/problems/tenant-suspended" }, { status: 403 }));
+  await askCompany(SERVER);
+  expect(closedNow()).toBe("suspended");
+  answers(new Response(null, { status: 502 }));
+  await askCompany(SERVER);
+  expect(closedNow()).toBe("suspended");
+  answers(Response.json({ brand: null }));
+  await askCompany(SERVER);
+  expect(closedNow()).toBeNull();
+  setClosed(null);
 });

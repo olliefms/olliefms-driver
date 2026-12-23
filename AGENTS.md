@@ -7,9 +7,9 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 
 - `src/config.ts`: the install's settings, read from `/config.json` at start. The `Caddyfile` writes it, and fills in `{tenant}` from the address asked for.
 - `src/auth/session.ts`: sign-in, the tokens, sign-out. `WANTED` is the access the app asks for.
-- `src/company.ts`: the company as anyone may see it, for the page before sign-in. The one call that doesn't go through
-  the SDK.
-- `src/closed.ts`: a company whose account is closed.
+- `src/company.ts`: the company as anyone may see it, for the page before sign-in. `/v1/brand`, asked here and in
+  `closed.ts`, is the one call that doesn't go through the SDK.
+- `src/closed.ts`: a company whose account is closed or suspended.
 - `src/install.ts`, `src/pages/InstallSteps.tsx`: putting the app on the phone.
 - `src/outbox.ts`: what the driver entered and the server doesn't have yet. `src/send.ts` sends one entry and
   decides what became of it. `src/trips/record.ts` is what the pages call.
@@ -35,8 +35,10 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - **An entry is sent once, in order, and only as the person who made it.** It keeps its idempotency key until the
   server refuses it. The trip is read before each time is
   sent, so it never overwrites one that a person entered meanwhile, unless the driver has seen it and insists.
-- **A closed company is treated like no signal, not as a refusal.** The server's 403 `company-closed` stops every call through the SDK's
-  client but `GET /v1/me` and the server's version, and what was entered waits. `/v1/me` is asked on opening, on coming into view, by "Check again" and every 15 minutes.
+- **A closed or suspended company is treated like no signal, not as a refusal.** The server's 403 `company-closed` stops every call
+  through the SDK's client but `GET /v1/me` and the server's version. `tenant-suspended` stops those too, and the renewal of the
+  sign-in: only `GET /v1/brand` is asked then. What was entered waits. The server is asked again on opening, on coming into
+  view, by "Check again" and every 15 minutes.
 - **The app never tracks the driver.** No location in the background, and none sent with an entry.
 - **It asks for a driver's access only,** whatever else the person may do. New access goes in `WANTED`, and reaches
   people when they next sign in.
@@ -59,7 +61,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
   `session.ts`. The outbox outlasts a sign-in that ended by itself, and knows whose it is.
 - **Nothing the server sends stays in the browser's own cache:** both clients in `session.ts` fetch with `no-store`.
 - What can't be undone goes behind `ui/Sure.tsx`, which a double tap can't get through.
-- **Every server call but `src/company.ts` goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
+- **Every server call but `/v1/brand` goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
   it; then set `e2e/server-version` to the commit in its `spec/server.json`.
 - **No inline scripts or styles, and no other hosts:** the policy in the `Caddyfile` refuses them.
 - Colors come only from the theme's variables, in pairs that `src/theme/theme.ts` checks.

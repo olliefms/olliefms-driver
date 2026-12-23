@@ -11,7 +11,15 @@ import {
   type TokenSet,
   type TokenStore,
 } from "@olliefms/sdk";
-import { closedIn, setClosed, unlessClosed } from "../closed.js";
+import {
+  closedIn,
+  closedNow,
+  isSuspended,
+  noticing,
+  setClosed,
+  unlessClosed,
+  unlessSuspended,
+} from "../closed.js";
 import type { AppConfig } from "../config.js";
 import { forgetInspection } from "../inspect/draft.js";
 import { forgetKept } from "../kept.js";
@@ -111,7 +119,8 @@ export interface Session {
 export function createSession(config: AppConfig): Session {
   // Kept by versions before the server told what changed on a trip.
   for (const old of ["seen", "seen-by"]) localStorage.removeItem(`olliefms-driver.${old}`);
-  const app = { server: config.server, clientId: config.clientId };
+  const plainly = noticing((input, init) => fetch(input, init));
+  const app = { server: config.server, clientId: config.clientId, fetch: plainly };
   const scope = `${config.clientId}@${config.server}`;
   const tokenKey = `olliefms-driver.tokens:${scope}`;
   const meKey = `olliefms-driver.me:${scope}`;
@@ -122,7 +131,11 @@ export function createSession(config: AppConfig): Session {
   const auth = refreshingToken({ ...app, store });
   // A browser keeps what the server allows it to, such as a photo of a receipt, past a sign-out.
   const unkept = unlessClosed(config.server, (input, init) => fetch(input, { ...init, cache: "no-store" }));
-  const client = createClient({ baseUrl: config.server, auth, fetch: unkept });
+  const getToken = async () => {
+    unlessSuspended();
+    return auth.getToken();
+  };
+  const client = createClient({ baseUrl: config.server, auth: { ...auth, getToken }, fetch: unkept });
   const redirectUri = `${location.origin}${CALLBACK_PATH}`;
   const listeners = new Set<() => void>();
   const signedIn = () => localStorage.getItem(tokenKey) !== null;
@@ -156,7 +169,7 @@ export function createSession(config: AppConfig): Session {
     clientNow() {
       const mine = signInId();
       const token = async () => {
-        const found = await auth.getToken();
+        const found = await getToken();
         if (signInId() !== mine) throw new OllieAuthError("This sign-in has ended");
         return found;
       };
@@ -165,7 +178,7 @@ export function createSession(config: AppConfig): Session {
     signedIn,
     signInId,
     async signIn(returnTo) {
-      const scope = config.scope ?? asked((await discoverServer(config.server)).scopes ?? []);
+      const scope = config.scope ?? asked((await discoverServer(config.server, plainly)).scopes ?? []);
       const request = await createAuthorizationRequest({ ...app, redirectUri, scope });
       sessionStorage.setItem(requestKey, JSON.stringify({ request, returnTo }));
       location.assign(request.url);
@@ -216,7 +229,7 @@ export function createSession(config: AppConfig): Session {
     forget(ended = false) {
       const who = this.lastMe()?.id;
       clear();
-      setClosed(false);
+      setClosed(null);
       void forgetKept();
       // One that ended by itself goes on with its alerts: they are still that driver's, until somebody else signs in.
       if (!ended) {
@@ -234,7 +247,16 @@ export function createSession(config: AppConfig): Session {
     },
     async readMe() {
       const id = signInId();
-      const me = await client.me.get();
+      if (closedNow() === "suspended" && (await isSuspended(config.server)) === false) setClosed(null);
+      let me: Me;
+      try {
+        me = await client.me.get();
+      } catch (e) {
+        const last = this.lastMe();
+        // An answer, not a failure: it is still that driver.
+        if (closedNow() === "suspended" && last) return last;
+        throw e;
+      }
       setClosed(closedIn(me));
       // An answer that comes after a sign-out, or for the last person, is not kept.
       if (id && id === signInId()) localStorage.setItem(meKey, JSON.stringify({ id, me }));

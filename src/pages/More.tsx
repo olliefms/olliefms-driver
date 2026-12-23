@@ -1,6 +1,7 @@
 import { can } from "@olliefms/sdk";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { useClosed } from "../closed.js";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
 import { keptInspection } from "../inspect/draft.js";
 import { useInstallState } from "../install.js";
@@ -98,6 +99,7 @@ function SignOut() {
   const [asks, setAsks] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unreached, setUnreached] = useState(false);
+  const suspended = useClosed() === "suspended";
   const leave = async () => {
     setBusy(true);
     try {
@@ -128,8 +130,8 @@ function SignOut() {
     <>
       {unreached && (
         <p className="warn box" role="alert">
-          Can't reach the server, so you're still signed in. Signing out on this phone only leaves the sign-in
-          open on the server.
+          {suspended ? "Your company's account is suspended" : "Can't reach the server"}, so you're still
+          signed in. Signing out on this phone only leaves the sign-in open on the server.
         </p>
       )}
       <button

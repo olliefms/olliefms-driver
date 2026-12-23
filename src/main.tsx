@@ -8,6 +8,7 @@ import { HostUnreachable, loadConfig } from "./config.js";
 import { watchInstall } from "./install.js";
 import { readKept, soon } from "./kept.js";
 import { Legal } from "./pages/Legal.js";
+import { plain } from "./problem.js";
 import { applyTheme, loadTheme } from "./theme/apply.js";
 import { BUILTIN } from "./theme/builtin.js";
 
@@ -42,7 +43,7 @@ async function start() {
         next = await session.finishSignIn();
         justSignedIn = true;
       } catch (e) {
-        if (!session.signedIn()) signInProblem = message(e);
+        if (!session.signedIn()) signInProblem = plain(e);
       }
       history.replaceState(null, "", next);
     }
