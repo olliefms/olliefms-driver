@@ -2,6 +2,7 @@ import { can } from "@olliefms/sdk";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
+import { keptInspection } from "../inspect/draft.js";
 import { useInstallState } from "../install.js";
 import { PhoneAlerts } from "../notices/PhoneAlerts.js";
 import { readDraft, useDraft } from "../scan/draft.js";
@@ -91,8 +92,9 @@ function SignOut() {
   useEffect(() => {
     void readDraft(me);
   }, [me]);
-  // Photos taken and not sent are one more.
-  const waiting = useEntries().length + (draft?.length ? 1 : 0);
+  // Photos taken and not sent are one more, and so is an inspection begun.
+  const entries = useEntries();
+  const waiting = entries.length + (draft?.length ? 1 : 0) + (keptInspection(me, entries) ? 1 : 0);
   const [asks, setAsks] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unreached, setUnreached] = useState(false);

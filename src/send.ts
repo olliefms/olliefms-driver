@@ -1,6 +1,7 @@
 import { OllieApiError, type OllieClient, type Result } from "@olliefms/sdk";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Left } from "./hours/model.js";
+import { isOfInspection, sendOfInspection } from "./inspect/send.js";
 import type { Entry, Outcome, Pages, Paper } from "./outbox.js";
 import { plain } from "./problem.js";
 import { refused } from "./save.js";
@@ -48,10 +49,12 @@ const next = (day: string, by: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY).toISOString().slice(0, 10);
 
 /** Whether a defect has photos from this person already. The office may have added some too. */
-async function hasPhotos(client: OllieClient, defect: string, owner: string): Promise<boolean> {
+async function hasPhotos(client: OllieClient, defect: string, { owner, at }: Entry): Promise<boolean> {
   try {
-    for (const id of (await client.me.getDefect(defect)).documentIds)
-      if ((await client.documents.get(id)).uploadedBy === owner) return true;
+    for (const id of (await client.me.getDefect(defect)).documentIds) {
+      const { uploadedBy, createdAt } = await client.documents.get(id);
+      if (uploadedBy === owner && Date.parse(createdAt) >= at) return true;
+    }
   } catch (e) {
     // It can't be read once its trailer is off the truck. Photos sent twice are better than none.
     if (!(e instanceof OllieApiError && e.status === 404)) throw e;
@@ -110,7 +113,7 @@ async function sendPaper(
       const there = expense
         ? (await client.expenses.get(expense)).documentIds.length > 0
         : defect
-          ? await hasPhotos(client, defect, entry.owner)
+          ? await hasPhotos(client, defect, entry)
           : (await client.documents.list({ tripStopId: stop, type: what.type, limit: 100 })).items.some(
               (one) =>
                 one.uploadedBy === entry.owner &&
@@ -180,6 +183,18 @@ export async function sendEntry(
       queries.invalidateQueries({ queryKey: ["hours", "left"] });
       queries.resetQueries({ queryKey: ["hours", "plan"] });
       return "done";
+    }
+    if (isOfInspection(what)) {
+      const forgotten = !!entry.tried && Date.now() - entry.at > REMEMBERED;
+      const outcome = await sendOfInspection(
+        client,
+        entry,
+        what,
+        pages,
+        async (defect) => forgotten && (await hasPhotos(client, defect, entry)),
+      );
+      await queries.invalidateQueries({ queryKey: ["truck"] });
+      return outcome;
     }
     if (isOfTruck(what)) {
       const forgotten = !!entry.tried && Date.now() - entry.at > REMEMBERED;

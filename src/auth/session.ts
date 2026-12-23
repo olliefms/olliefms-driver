@@ -12,6 +12,7 @@ import {
   type TokenStore,
 } from "@olliefms/sdk";
 import type { AppConfig } from "../config.js";
+import { forgetInspection } from "../inspect/draft.js";
 import { forgetKept } from "../kept.js";
 import { ASKED_KEY, clearShown, dropPush, PUSH_KEY } from "../notices/push.js";
 import { outbox } from "../outbox.js";
@@ -205,6 +206,7 @@ export function createSession(config: AppConfig): Session {
       localStorage.removeItem(ASKED_KEY);
       await outbox.clear(who);
       await clearDraft(who);
+      forgetInspection();
       await forgetKept();
       location.assign(next ?? "/");
     },
@@ -220,6 +222,7 @@ export function createSession(config: AppConfig): Session {
         // Where it ended by itself, what waits is sent when the same person is back.
         void outbox.clear(who);
         void clearDraft(who);
+        forgetInspection();
       }
       changed();
     },

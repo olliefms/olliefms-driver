@@ -1,21 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { driverWithTrip, office, signIn } from "./people.js";
+import { driverInTruck, office, signIn } from "./people.js";
 import { SERVER, TOKEN_FILE } from "./setup.js";
 
 const SOON = { timeout: 15_000 };
-
-/** The same driver, sitting in their truck with one trailer behind it. */
-async function driverInTruck() {
-  const world = await driverWithTrip();
-  await office("PUT", `trucks/${world.truck.id}/roster`, { driverIds: [world.driver.id] });
-  const trailer = (unit: string) =>
-    office("POST", "trailers", { unitNumber: `${unit}-${world.tag}`, type: "reefer" });
-  const [first, second] = await Promise.all([trailer("R1"), trailer("R2")]);
-  await office("PUT", `trucks/${world.truck.id}/trailers`, { trailerIds: [first.id] });
-  const hooked = async () => (await office("GET", `trucks/${world.truck.id}`)).trailerIds;
-  return { ...world, first, second, hooked };
-}
 
 test("trailers are dropped and hooked without signal, and one nobody knows is added", async ({
   page,

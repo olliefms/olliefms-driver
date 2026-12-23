@@ -4,7 +4,7 @@ import type { Notice } from "./notices/model.js";
 import { DAY } from "./time.js";
 
 // What stays in the browser for opening the app with no signal: the driver's trips with their stops and changes, what
-// other drivers said about those stops, the truck with its permit book, the hours left, and the alerts. Nothing about money.
+// other drivers said about those stops, the truck with its permit book and inspections, the hours left, and the alerts. Nothing about money.
 
 const KEPT = [
   "trips/open",
@@ -14,6 +14,8 @@ const KEPT = [
   "notices/list",
   "truck/equipment",
   "truck/book",
+  "truck/inspection",
+  "truck/reports",
   "hours/left",
 ];
 /** A driver can be without signal for days, and an old trip still has the address. The page says how old it is. */

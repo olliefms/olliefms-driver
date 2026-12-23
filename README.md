@@ -9,7 +9,8 @@ The [office app](https://github.com/olliefms/olliefms-app) and the
 
 It shows the trip and its stops, records arrivals and departures, reports delays,
 and alerts the driver to new and changed trips. It scans PODs, BOLs and receipts,
-follows each receipt to its approval, and shows pay statements. It works without signal and sends
+follows each receipt to its approval, and shows pay statements. Drivers fill in and sign
+inspection reports (DVIRs) for their truck and trailers. It works without signal and sends
 what was entered later. It never tracks the driver's location.
 
 **Status:** early. It hasn't been used on a real phone yet.
