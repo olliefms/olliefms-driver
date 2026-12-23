@@ -8,9 +8,9 @@ import { Back, Plain } from "../shell/Shell.js";
 import { ago } from "../time.js";
 import { currentStop } from "../trips/model.js";
 import { useTrips } from "../trips/queries.js";
-import { dayWords, defectName, dueWords, MOST, TRAILER, unseen } from "./model.js";
+import { dayWords, defectName, dueWords, MOST, TRAILER, unitsOf, unseen } from "./model.js";
 import { NoTruck } from "./NoTruck.js";
-import { useTruck } from "./queries.js";
+import { useMissing, useTruck } from "./queries.js";
 import { drop, sawDefect } from "./record.js";
 
 export function TruckPage() {
@@ -20,9 +20,10 @@ export function TruckPage() {
   const entries = useEntries();
   const { truck: all, error } = useTruck();
   const { current } = useTrips();
+  const lacks = useMissing();
   const heading = useRef<HTMLHeadingElement>(null);
-  // The row under the thumb is another trailer's the moment one is dropped.
-  const [resting, setResting] = useState(false);
+  // The row under the thumb is another trailer's the moment one is dropped, and was another page's before this one.
+  const [resting, setResting] = useState(true);
   useEffect(() => {
     if (!resting) return;
     const timer = setTimeout(() => setResting(false), 1_000);
@@ -73,30 +74,45 @@ export function TruckPage() {
               <b>Trailer {unitNumber}</b>
               {type && <small>{TRAILER[type] ?? type}</small>}
             </span>
-            {mayHook && (
-              <button
-                type="button"
-                className="button"
-                aria-label={`Drop ${unitNumber}`}
-                disabled={resting}
-                onClick={() => {
-                  setResting(true);
-                  gone();
-                  void drop({ truck: truck.id, unit: unitNumber, type, trailer: id, named, facility: here });
-                }}
-              >
+            {mayHook && lacks?.off.some((one) => one.id === id) ? (
+              // Dropped by itself, it would take what the trip calls for with it.
+              <Link className="button" aria-label={`Drop ${unitNumber}`} to="/truck/hook">
                 Drop
-              </button>
+              </Link>
+            ) : (
+              mayHook && (
+                <button
+                  type="button"
+                  className="button"
+                  aria-label={`Drop ${unitNumber}`}
+                  disabled={resting}
+                  onClick={() => {
+                    setResting(true);
+                    gone();
+                    void drop({
+                      truck: truck.id,
+                      unit: unitNumber,
+                      type,
+                      trailer: id,
+                      named,
+                      facility: here,
+                    });
+                  }}
+                >
+                  Drop
+                </button>
+              )
             )}
           </div>
         ))}
-        {mayHook && trailers.length < MOST ? (
+        <TripsTrailer />
+        {mayHook && trailers.length < MOST && !(lacks && !trailers.length) ? (
           <Link className="row sets" to="/truck/hook">
             <b>{trailers.length ? "Another trailer" : "No trailer"}</b>
             <span>Hook</span>
           </Link>
         ) : (
-          !trailers.length && <p>No trailer</p>
+          !trailers.length && !lacks && <p>No trailer</p>
         )}
       </section>
       <section className="card list" aria-label="Inspections">
@@ -179,6 +195,27 @@ export function TruckPage() {
   );
 }
 
+/** What the trip calls for and the truck doesn't have. */
+function TripsTrailer() {
+  const me = useMe();
+  const lacks = useMissing();
+  if (!lacks) return null;
+  const words = (
+    <span>
+      <b>Trailer {unitsOf(lacks.on)}</b>
+      <small className="warn">For this trip, not hooked</small>
+    </span>
+  );
+  return can(me, "me.hookTrailers") ? (
+    <Link className="row sets" to="/truck/hook">
+      {words}
+      <span>Hook</span>
+    </Link>
+  ) : (
+    <div className="row">{words}</div>
+  );
+}
+
 /** On the trip's page: what the driver is pulling, and what has to be looked at before driving. */
 export function TruckRow() {
   const me = useMe();
@@ -194,7 +231,9 @@ export function TruckRow() {
         <span>
           <b>Truck {truck.unitNumber}</b>
           <small>
-            {trailers.length ? `Trailer ${trailers.map((one) => one.unitNumber).join(", ")}` : "No trailer"}
+            {trailers.length
+              ? `Trailer ${trailers.map((one) => one.unitNumber).join(", ")}`
+              : "No trailer hooked"}
           </small>
         </span>
         {toSee > 0 && (
@@ -203,6 +242,7 @@ export function TruckRow() {
           </span>
         )}
       </Link>
+      <TripsTrailer />
       <SignRows reports={toSign} />
       {(ask || begun) && (
         <Link className="row sets" to="/truck/inspect" state={{ kind: ask }}>

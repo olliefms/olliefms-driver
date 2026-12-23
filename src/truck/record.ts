@@ -1,5 +1,6 @@
 import { type Entry, outbox, type Pages, type What } from "../outbox.js";
 import { say } from "../shell/said.js";
+import { unitsOf } from "./model.js";
 
 type Of<K extends What["kind"]> = Omit<Extract<What, { kind: K }>, "kind">;
 const add = (what: What, pages?: Pages) =>
@@ -26,6 +27,17 @@ export async function hook(what: Of<"hook">) {
   const entry = await add({ kind: "hook", ...what });
   say(`Hooked ${what.unit}`, () => void undo(entry));
 }
+
+/** No undo: the server gave the trip what is on the truck, and what it had called for is gone. */
+export async function swap(what: Of<"swap">) {
+  await add({ kind: "swap", ...what });
+  say(swapWords(what, "Hooked", "dropped"));
+}
+export const swapWords = (
+  { on, off }: Pick<Of<"swap">, "on" | "off">,
+  hook = "Hook",
+  drop = "drop",
+): string => `${hook} ${unitsOf(on)}${off.length ? `, ${drop} ${unitsOf(off)}` : ""}`;
 
 export async function drop(what: Of<"drop">) {
   const entry = await add({ kind: "drop", ...what });

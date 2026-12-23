@@ -1,15 +1,17 @@
 import { can } from "@olliefms/sdk";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useApp, useMe, useTitle } from "../context.js";
-import type { Entry } from "../outbox.js";
+import type { Entry, Known } from "../outbox.js";
 import { Back, Plain } from "../shell/Shell.js";
+import { currentStop } from "../trips/model.js";
+import { useTrips } from "../trips/queries.js";
 import { useUnsaved } from "../ui/unsaved.js";
-import { sameUnit, TRAILER } from "./model.js";
+import { MOST, sameUnit, TRAILER, unitsOf } from "./model.js";
 import { NoTruck } from "./NoTruck.js";
-import { useTruck } from "./queries.js";
-import { hook, undo } from "./record.js";
+import { useMissing, useTruck } from "./queries.js";
+import { drop, hook, swap, swapWords, undo } from "./record.js";
 
 type Whose = "fleet" | "carrier" | "customer" | "other";
 const WHOSE: [Whose, string][] = [
@@ -33,6 +35,14 @@ export function HookPage() {
   const [owner, setOwner] = useState("");
   const [type, setType] = useState("dry_van");
   const [already, setAlready] = useState(false);
+  const lacks = useMissing();
+  const { current } = useTrips();
+  // A second tap on the row that led here doesn't hook it.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), 700);
+    return () => clearTimeout(timer);
+  }, []);
   const typed = unit.trim();
   useUnsaved(!!unit);
   const { data = [] } = useQuery({
@@ -50,6 +60,15 @@ export function HookPage() {
     if (before) await undo(before);
     await hook({ truck: truck.id, ...what });
     go("/truck");
+  };
+  const stop = current && currentStop(current);
+  const here = stop?.actualArrival ? (stop.facility?.id ?? null) : null;
+  const pull = (off: Known[]) => {
+    if (!lacks) return;
+    setReady(false);
+    void swap({ truck: truck.id, on: lacks.on, off, order: lacks.order, facility: here }).then(() =>
+      go("/truck"),
+    );
   };
   return (
     <form
@@ -78,8 +97,53 @@ export function HookPage() {
     >
       <Back to="/truck" />
       <h1>Hook a trailer</h1>
+      {lacks && !before && (
+        <section className="card" aria-label="For this trip">
+          <small className="dim">For this trip</small>
+          {lacks.off.length === 0 ? (
+            <button type="button" className="button go big" disabled={!ready} onClick={() => pull([])}>
+              Hook {unitsOf(lacks.on)}
+            </button>
+          ) : (
+            // The trip may be wrong, and the trailer on the truck right: none of these goes before the others.
+            <>
+              <button type="button" className="button" disabled={!ready} onClick={() => pull(lacks.off)}>
+                {swapWords(lacks)}
+              </button>
+              {trailers.length + lacks.on.length <= MOST && (
+                <button type="button" className="button" disabled={!ready} onClick={() => pull([])}>
+                  Hook {unitsOf(lacks.on)}, keep {unitsOf(lacks.off)}
+                </button>
+              )}
+              {lacks.off.map(({ id, unit }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="button"
+                  disabled={!ready}
+                  onClick={() => {
+                    setReady(false);
+                    const one = trailers.find((one) => one.id === id);
+                    if (one)
+                      void drop({
+                        truck: truck.id,
+                        unit,
+                        type: one.type,
+                        trailer: id,
+                        named: one.named,
+                        facility: here,
+                      }).then(() => go("/truck"));
+                  }}
+                >
+                  Only drop {unit}
+                </button>
+              ))}
+            </>
+          )}
+        </section>
+      )}
       <label className="field">
-        Trailer number
+        {lacks && !before ? "Another trailer number" : "Trailer number"}
         <input
           value={unit}
           required

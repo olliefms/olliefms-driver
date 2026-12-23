@@ -1,5 +1,6 @@
 import type { Result } from "@olliefms/sdk";
-import type { DefectCategory, Entry, Named } from "../outbox.js";
+import type { DefectCategory, Entry, Known, Named } from "../outbox.js";
+import { isUnderWay, type Trip } from "../trips/model.js";
 
 export type Equipment = Result<"me.equipment">;
 type Hooked = Equipment["trailers"][number];
@@ -13,6 +14,12 @@ export type Trailer = Pick<Hooked, "unitNumber" | "outOfService" | "outOfService
   named: Named;
 };
 export type Truck = Omit<Equipment, "trailers"> & { trailers: Trailer[] };
+
+/** The trailers as the trip has them, front to back, and any others behind. */
+export function inPlace<T>(trailers: T[], order: string[], idOf: (one: T) => string | null): T[] {
+  const place = (one: T) => order.indexOf(idOf(one) ?? "") + 1 || order.length + 1;
+  return [...trailers].sort((a, b) => place(a) - place(b));
+}
 
 /** The most the server takes behind one truck. */
 export const MOST = 3;
@@ -61,6 +68,22 @@ export function withWaiting(equipment: Equipment, entries: Entry[]): Truck {
         ];
     }
     if (what.kind === "drop" && what.truck === equipment.truck?.id) trailers = without(trailers, what);
+    if (what.kind === "swap" && what.truck === equipment.truck?.id) {
+      for (const { id, unit } of what.off) trailers = without(trailers, { trailer: id, unit });
+      const on = what.on.filter(({ id }) => !trailers.some((one) => one.id === id));
+      const all = [
+        ...trailers,
+        ...on.map(({ id, unit }) => ({
+          id,
+          unitNumber: unit,
+          type: null,
+          named: { trailerId: id },
+          outOfService: false,
+          outOfServiceReason: null,
+        })),
+      ];
+      trailers = inPlace(all, what.order, ({ id }) => id);
+    }
   }
   return { ...equipment, trailers };
 }
@@ -80,6 +103,30 @@ export function without<T extends { id: string | null; unitNumber: string }>(
       : trailers.findLastIndex((one) => !(trailer && one.id) && sameUnit(one.unitNumber, unit));
   return trailers.filter((_, i) => i !== at);
 }
+
+const known = ({ id, unitNumber }: { id: string; unitNumber: string }): Known => ({ id, unit: unitNumber });
+
+/**
+ * The trip's trailers that aren't on the truck, and those on it that the trip doesn't call for. Undefined where
+ * nothing is missing. The server gives the trip whatever the driver hooks or drops, so while that is on its way
+ * the trip's own list is out of date.
+ */
+export function missing(
+  { truck, trailers }: Truck,
+  trip: Trip | undefined,
+  entries: Entry[],
+): { on: Known[]; off: Known[]; order: string[] } | undefined {
+  if (!truck || !trip || !isUnderWay(trip) || trip.truck?.id !== truck.id) return undefined;
+  if (entries.some(({ what, problem }) => !problem && ["hook", "drop", "swap"].includes(what.kind)))
+    return undefined;
+  const on = trip.trailers.filter(({ id }) => !trailers.some((one) => one.id === id)).map(known);
+  if (!on.length) return undefined;
+  const off = trailers.flatMap(({ id, unitNumber }) =>
+    id && !trip.trailers.some((one) => one.id === id) ? [known({ id, unitNumber })] : [],
+  );
+  return { on, off, order: trip.trailers.map(({ id }) => id) };
+}
+export const unitsOf = (list: Known[]): string => list.map(({ unit }) => unit).join(", ");
 
 /** The defects this driver has to look at before driving: not their own, and not seen by them yet. */
 export function unseen(truck: Truck | undefined, me: { id: string }, entries: Entry[]): Defect[] {
