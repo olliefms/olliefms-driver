@@ -11,6 +11,7 @@
 
 	# {tenant} in a setting below is the company, from the first part of the address the page was asked for.
 	map {host} {tenant} {
+		~^[0-9.]+$ ""
 		~^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\..+\. "${1}"
 		default ""
 	}

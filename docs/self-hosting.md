@@ -106,7 +106,12 @@ other settings too. For this:
 Sign-ins, alerts and everything kept on the phone belong to one company's address. Someone who drives
 for two companies installs the app from both.
 
-An address with no company's name in it, such as `localhost`, says "No company goes with this address".
+`{tenant}` has to be the whole first part of the host name in `OLLIEFMS_SERVER`: not `https://fleet-{tenant}.example.com`.
+
+Send only `*.driver.example.com` to the app. It takes the first part of any longer name for a company, so
+`driver.example.com` itself, or a hosting provider's own address for the container, would show a sign-in page that
+can't work. An IP address or a short name such as `localhost` says "No company goes with this address". If drivers
+already use the app at `driver.example.com`, have them install it again from their company's address.
 
 ### Without Docker
 

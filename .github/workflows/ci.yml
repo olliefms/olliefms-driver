@@ -79,6 +79,7 @@ jobs:
             test "$(grep -o 'https://' policy | wc -l)" = 2
           done
           ask 'a;b' /config.json | grep -F '"server":"https://.example.com"'
+          curl -s http://127.0.0.1:4174/config.json | grep -F '"server":"https://.example.com"'
       - run: npx playwright test
       - uses: actions/upload-artifact@v7
         if: failure()
