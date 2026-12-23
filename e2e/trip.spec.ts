@@ -79,7 +79,7 @@ test("without signal, times are kept through a restart and sent in order later",
     });
   });
   await page.reload();
-  await expect(page.getByRole("heading", { name: `Halden ${world.tag}` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Halden ${world.tag}` })).toBeVisible(SOON);
   await expect(page.getByText("2 waiting to send")).toBeVisible();
   expect((await world.read()).stops[0].actualArrival).toBeNull();
   await context.setOffline(false);
