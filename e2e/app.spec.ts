@@ -1,0 +1,151 @@
+import { expect, type Page, test } from "@playwright/test";
+import { driverWithTrip, office, PASSWORD, signIn } from "./people.js";
+import { APP } from "./setup.js";
+
+// The small headless browser has no push; the full one does.
+test.use({ channel: "chromium" });
+
+/** Stands in for the browser's push service, which these tests can't reach. */
+const standIn = () => {
+  const kept = () => JSON.parse(sessionStorage.getItem("stand-in") ?? "null");
+  const made = () => {
+    const { endpoint, key } = kept();
+    return {
+      endpoint,
+      options: { applicationServerKey: Uint8Array.from(key).buffer },
+      toJSON: () => ({
+        endpoint,
+        keys: {
+          p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
+          auth: "tBHItJI5svbpez7KI4CCXg",
+        },
+      }),
+      unsubscribe: async () => {
+        sessionStorage.removeItem("stand-in");
+        return true;
+      },
+    };
+  };
+  Object.assign(PushManager.prototype, {
+    getSubscription: async () => (kept() ? made() : null),
+    subscribe: async ({ applicationServerKey }: { applicationServerKey: Uint8Array }) => {
+      const endpoint = `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`;
+      sessionStorage.setItem("stand-in", JSON.stringify({ endpoint, key: [...applicationServerKey] }));
+      return made();
+    },
+  });
+};
+
+test("the first sign-in asks once to show alerts on the phone", async ({ page, context }) => {
+  await context.grantPermissions(["notifications"], { origin: APP });
+  await page.addInitScript(standIn);
+  const world = await driverWithTrip();
+  await signIn(page, world.username, { asked: true });
+  await page.getByRole("button", { name: "Turn on alerts" }).click();
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "More" }).click();
+  await expect(page.getByText("Alerts on this phone")).toBeVisible();
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByRole("button", { name: "Turn on alerts" })).toBeVisible();
+});
+
+test("the installed service worker shows a push and opens its trip", async ({ page, context }) => {
+  await context.grantPermissions(["notifications"], { origin: APP });
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => context.serviceWorkers().length).toBe(1);
+  const [worker] = context.serviceWorkers();
+  const shown = await worker?.evaluate(async (id) => {
+    // The compiler knows pages, not service workers.
+    // biome-ignore lint/suspicious/noExplicitAny: as above
+    const scope = self as any;
+    const data = JSON.stringify({ id: 1, title: "New trip", body: "First stop", path: `/trips/${id}` });
+    scope.dispatchEvent(new scope.PushEvent("push", { data }));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const [notice] = await scope.registration.getNotifications();
+    if (notice)
+      scope.dispatchEvent(new scope.NotificationEvent("notificationclick", { notification: notice }));
+    return notice?.title;
+  }, world.trip.id);
+  expect(shown).toBe("New trip");
+  await expect(page).toHaveURL(new RegExp(`/trips/${world.trip.id}$`));
+});
+
+test("a browser that offers it installs the app before the sign-in", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const offer = Object.assign(new Event("beforeinstallprompt"), {
+      prompt: async () => {
+        dispatchEvent(new Event("appinstalled"));
+        return { outcome: "accepted" };
+      },
+    });
+    dispatchEvent(offer);
+  });
+  await page.getByRole("button", { name: "Install" }).click();
+  await expect(page.getByText("Open it from your Home Screen.")).toBeVisible();
+});
+
+test("what a browser needs to install the app is there", async ({ request }) => {
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  expect(manifest).toMatchObject({ display: "standalone", start_url: "/", scope: "/" });
+  for (const { src } of manifest.icons)
+    expect((await request.get(src)).headers()["content-type"]).toBe("image/png");
+  expect((await request.get("/sw.js")).ok()).toBe(true);
+});
+
+test.describe("on an iPhone", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+  });
+  test("the Home Screen comes before the sign-in", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Put the app on your phone" })).toBeVisible();
+    await expect(page.getByText("Add to Home Screen, then Add")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in here instead" })).toBeVisible();
+  });
+});
+
+const unsentOne = async (page: Page, username: string) => {
+  await signIn(page, username);
+  await page.route("**/v1/trips/*/stops/*", (route) => route.abort());
+  await page.getByRole("button", { name: "Arrive", exact: true }).click();
+  await expect(page.getByText("1 waiting to send")).toBeVisible();
+};
+
+test("signing out says what would be lost, and leaves nothing for the next person", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["notifications"], { origin: APP });
+  await page.addInitScript(standIn);
+  const world = await driverWithTrip();
+  await unsentOne(page, world.username);
+  await page.getByRole("link", { name: "More" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("1 entry isn't sent yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out anyway" }).click();
+  await expect(page.getByRole("button", { name: /^Sign in/ })).toBeVisible();
+  const left = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const opening = indexedDB.open("olliefms-driver", 1);
+      opening.onsuccess = () => resolve(opening.result);
+    });
+    const count = (name: string) =>
+      new Promise<number>((resolve) => {
+        const asked = db.transaction(name).objectStore(name).count();
+        asked.onsuccess = () => resolve(asked.result);
+      });
+    return { kept: await count("kept"), outbox: await count("outbox"), keys: Object.keys(localStorage) };
+  });
+  expect(left).toEqual({ kept: 0, outbox: 0, keys: [] });
+});
+
+test("an account with no driver is told so", async ({ page }) => {
+  const username = `nobody-${crypto.randomUUID().slice(0, 8)}`;
+  await office("POST", "idp/users", { username, password: PASSWORD, roles: ["driver"] });
+  await signIn(page, username);
+  await expect(page.getByRole("heading", { name: "This app is for drivers" })).toBeVisible();
+});

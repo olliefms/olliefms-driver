@@ -1,0 +1,87 @@
+import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
+import type { Me } from "../auth/session.js";
+import { useApp, useTitle } from "../context.js";
+import { phone, useInstallState } from "../install.js";
+import { plain } from "../problem.js";
+import { InstallSteps } from "./InstallSteps.js";
+
+/** A page outside the menu: signed out, or stopped before the app could open. */
+export function Notice({ title, children }: { title: string; children?: ReactNode }) {
+  useTitle(title);
+  const { theme } = useApp();
+  return (
+    <main className="notice">
+      <p className="brand">
+        <img src={theme.brand.icon ?? "/icon.svg"} alt="" width="56" height="56" />
+        {theme.brand.name}
+      </p>
+      <h1>{title}</h1>
+      {children}
+      <Link to="/about">About</Link>
+    </main>
+  );
+}
+
+/**
+ * First the app goes on the phone, then the driver signs in: on an iPhone a sign-in in the browser doesn't
+ * reach the app on the Home Screen, and only that one gets alerts.
+ */
+export function SignedOut(props: { returnTo: string; ended: boolean; problem?: string | undefined }) {
+  const { session } = useApp();
+  const state = useInstallState();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const problem = failed ?? props.problem;
+  const signIn = async () => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      await session.signIn(props.returnTo);
+    } catch (e) {
+      setFailed(`The sign-in page could not be opened. ${plain(e, "")}`);
+      setBusy(false);
+    }
+  };
+  const first = state !== "installed" && state !== "none";
+  const button = (
+    <button type="button" className={first ? "button" : "button go big"} disabled={busy} onClick={signIn}>
+      {busy ? "Opening…" : first ? "Sign in here instead" : "Sign in"}
+    </button>
+  );
+  return (
+    <Notice title={first ? "Put the app on your phone" : "Sign in"}>
+      {props.ended && !problem && <p role="status">You were signed out. Sign in again.</p>}
+      {problem && (
+        <p className="warn box" role="alert">
+          {problem}
+        </p>
+      )}
+      {first && (
+        <>
+          <InstallSteps />
+          {phone() === "iphone" && <p className="dim">Alerts work only from the Home Screen.</p>}
+        </>
+      )}
+      {button}
+    </Notice>
+  );
+}
+
+export function NotADriver({ me }: { me: Me }) {
+  const { session } = useApp();
+  return (
+    <Notice title="This app is for drivers">
+      <p>
+        {me.displayName} isn't linked to a driver. Ask your office to link your account, then sign in again.
+      </p>
+      <button
+        type="button"
+        className="button"
+        onClick={() => session.signOut().catch(() => session.forget())}
+      >
+        Sign out
+      </button>
+    </Notice>
+  );
+}

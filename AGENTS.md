@@ -1,4 +1,45 @@
 # Working on the OllieFMS driver app
 
-The design record, with the reasons, is
+A static React app for a driver's phone. The design record, with the reasons, is
 https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
+
+## Layout
+
+- `src/config.ts`: the install's settings, read from `/config.json` at start.
+- `src/auth/session.ts`: sign-in, the tokens, sign-out. `WANTED` is the access the app asks for.
+- `src/install.ts`, `src/pages/InstallSteps.tsx`: putting the app on the phone.
+- `src/outbox.ts`: what the driver entered and the server doesn't have yet. `src/send.ts` sends one entry and
+  decides what became of it. `src/trips/record.ts` is what the pages call.
+- `src/kept.ts`: the copy of what was read, for opening with no signal. `src/db.ts`: the browser's database.
+- `src/trips/`: the trip and its stops. `model.ts` turns a trip into words. `withEntries` lays what waits to be
+  sent over what was read. `seen.ts` finds what the office changed since the driver last looked.
+- `src/notices/`: alerts: the list, and Web Push. `public/push.js` is the service worker's part of it.
+- `src/shell/`: the frame, and the line that says what was just done.
+- `src/theme/`: themes, in the office app's format.
+- `test/`: Vitest. `e2e/`: Playwright, against a real server.
+
+## Rules
+
+- **Nothing a driver enters is lost silently.** Every change goes through the outbox, which writes it down before
+  it is sent. The server's refusal is shown, and stays until the driver deals with it.
+- **An entry is sent once, in order, and only as the person who made it.** It keeps its idempotency key until the
+  server refuses it. The trip is read before each time is
+  sent, so it never overwrites one that a person entered meanwhile, unless the driver has seen it and insists.
+- **The app never tracks the driver.** No location in the background, and none sent with an entry.
+- **It asks for a driver's access only,** whatever else the person may do. New access goes in `WANTED`, and reaches
+  people when they next sign in.
+- **It has to work as an installed web app on Android and iPhone.** An iPhone has no install button, no background
+  sync, and shows alerts only for an app on the Home Screen, which doesn't share the browser's sign-in.
+- **One big button for the thing to do next.** Buttons are at least 44 px high, and one that replaces another under
+  the thumb waits before it can be pressed.
+- **Words are short and standard,** and don't explain what the screen shows.
+- **A stop's times are shown on the stop's own clock.**
+- Raise `SHAPE` in `src/kept.ts` when a page needs something that an older kept copy lacks.
+- **No money is kept on the phone,** and nothing read as one person stays for the next: add new keys to `clear()` in
+  `session.ts`. The two that outlast a sign-in that ended by itself, the outbox and `seen.ts`, know whose they are.
+- **Every server call goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
+  it; then set `e2e/server-version` to the commit in its `spec/server.json`.
+- **No inline scripts or styles, and no other hosts:** the policy in the `Caddyfile` refuses them.
+- Colors come only from the theme's variables, in pairs that `src/theme/theme.ts` checks.
+- The About page, with its copyright, licence, warranty and source lines, stays reachable by everyone.
+- WCAG 2.2 AA: works by keyboard, and never says something by color alone.

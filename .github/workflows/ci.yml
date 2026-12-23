@@ -1,0 +1,71 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # The image people deploy, in a browser, against the server version in e2e/server-version.
+  e2e:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_USER: olliefms, POSTGRES_PASSWORD: olliefms, POSTGRES_DB: olliefms }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U olliefms" --health-interval 2s --health-retries 30
+    env:
+      SERVER_DIR: ${{ github.workspace }}/server
+    steps:
+      - uses: actions/checkout@v7
+      - id: server
+        run: echo "commit=$(cat e2e/server-version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: olliefms/olliefms-server
+          ref: ${{ steps.server.outputs.commit }}
+          path: server
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: server
+      - run: npx playwright install --with-deps chromium
+      - name: Build and start the image
+        run: |
+          docker build -t olliefms-driver:ci \
+            --build-arg APP_SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" .
+          docker run -d --name app -p 4173:8080 --read-only --cap-drop ALL \
+            -e OLLIEFMS_SERVER=http://localhost:3000 olliefms-driver:ci
+          for _ in $(seq 20); do curl -sf localhost:4173/config.json && exit 0; sleep 1; done
+          docker logs app; exit 1
+      - name: Each kind of file has its own headers
+        run: |
+          curl -sI localhost:4173/themes/none.svg | grep -i '^content-security-policy:.*sandbox'
+          curl -sI "localhost:4173$(curl -s localhost:4173/ | grep -o '/assets/[^"]*' | head -1)" | grep -i immutable
+          curl -sI localhost:4173/trips/x | grep -i "^content-security-policy:.*script-src 'self'"
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: playwright-report, path: playwright-report }
