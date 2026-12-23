@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { useNow, useTitle } from "../context.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { when } from "../time.js";
+import { TruckRow } from "../truck/TruckPage.js";
 import { dial } from "../ui/phone.js";
 import {
   against,
@@ -54,6 +55,7 @@ export function Home() {
           <p className="card">You'll get an alert when one is dispatched.</p>
         </>
       )}
+      <TruckRow />
       {next.length > 0 && (
         <section className="card list" aria-labelledby="next">
           <h2 id="next">Next</h2>

@@ -62,6 +62,7 @@ input {
 .shell > header :focus-visible {
   outline-color: var(--on-nav);
 }
+h1:focus,
 h2:focus {
   outline: none;
 }
@@ -273,6 +274,10 @@ main > div > small {
   padding: 10px 12px;
   border-radius: calc(var(--radius) * 0.7);
   background: var(--warning-soft);
+}
+.says {
+  display: block;
+  white-space: pre-line;
 }
 .notes {
   white-space: pre-line;

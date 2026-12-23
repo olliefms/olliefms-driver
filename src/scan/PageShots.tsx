@@ -39,8 +39,10 @@ export function PageShots(props: {
   change: (how: (pages: Pages) => Pages) => void;
   busy: boolean;
   setBusy: (busy: boolean) => void;
+  /** They go with something else, and may be left out. */
+  extra?: boolean;
 }) {
-  const { pages, change, busy, setBusy } = props;
+  const { pages, change, busy, setBusy, extra = false } = props;
   const [lost, setLost] = useState(0);
   const take = async (input: HTMLInputElement) => {
     const files = [...(input.files ?? [])];
@@ -77,8 +79,8 @@ export function PageShots(props: {
           ))}
         </ol>
       )}
-      <div className={first ? "" : "two"}>
-        <label className={first ? "button go big" : "button"}>
+      <div className={first && !extra ? "" : "two"}>
+        <label className={first && !extra ? "button go big" : "button"}>
           {busy ? "Adding…" : first ? "Take photo" : "Add page"}
           <input
             type="file"

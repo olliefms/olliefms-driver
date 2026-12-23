@@ -8,16 +8,17 @@ import { DAY, when } from "../time.js";
 import { Sure } from "../ui/Sure.js";
 import { nameOf } from "./kinds.js";
 
-/** One page as the server has it. */
-function Page({ paper, number, type }: { paper: string; number: number; type: string }) {
-  const { client } = useApp().session;
+/** One page of a paper. */
+export function PageView(props: { name: readonly unknown[]; number: number; read: () => Promise<Blob> }) {
+  const { name, number, read } = props;
   const { data, error } = useQuery({
-    queryKey: ["papers", "page", paper, number],
+    queryKey: ["page", ...name],
     staleTime: Number.POSITIVE_INFINITY, // a page never changes
     gcTime: 60_000,
-    queryFn: async () => await (await client.documents.pageContent(paper, number)).blob(),
+    queryFn: read,
   });
   const [url, setUrl] = useState<string>();
+  const type = data?.type ?? "";
   useEffect(() => {
     if (!data) return;
     const made = URL.createObjectURL(new Blob([data], { type }));
@@ -44,8 +45,13 @@ export function PaperPages({ id }: { id: string }) {
     retry: false,
   });
   if (error) return <p className="card">{error.message}</p>;
-  return data?.pages.map(({ number, mediaType }) => (
-    <Page key={number} paper={id} number={number} type={mediaType} />
+  return data?.pages.map(({ number }) => (
+    <PageView
+      key={number}
+      name={["paper", id, number]}
+      number={number}
+      read={async () => await (await client.documents.pageContent(id, number)).blob()}
+    />
   ));
 }
 

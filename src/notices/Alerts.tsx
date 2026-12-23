@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useTitle } from "../context.js";
 import { when } from "../time.js";
 import { unsaved } from "../ui/unsaved.js";
-import { pageOf } from "./model.js";
+import { pageOf, pageOfNotice } from "./model.js";
 import { PhoneAlerts } from "./PhoneAlerts.js";
 import { useAlerts, useMarkRead } from "./queries.js";
 
@@ -28,7 +28,7 @@ export function Alerts() {
         <section className="card list" aria-label="All alerts">
           {data.length === 0 && <p>None yet.</p>}
           {data.map((one) => {
-            const page = pageOf(one.path);
+            const page = pageOfNotice(one);
             const words = (
               <>
                 <span>

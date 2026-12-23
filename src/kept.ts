@@ -4,9 +4,9 @@ import type { Notice } from "./notices/model.js";
 import { DAY } from "./time.js";
 
 // What stays in the browser for opening the app with no signal: the driver's trips with their stops, what
-// other drivers said about those stops, and the alerts. Nothing about money.
+// other drivers said about those stops, the truck with its permit book, and the alerts. Nothing about money.
 
-const KEPT = ["trips/open", "trips/one", "tips", "notices/list"];
+const KEPT = ["trips/open", "trips/one", "tips", "notices/list", "truck/equipment", "truck/book"];
 /** A driver can be without signal for days, and an old trip still has the address. The page says how old it is. */
 const LONGEST = 7 * DAY;
 const EVERY = 3_000;
@@ -35,7 +35,14 @@ export const without = (key: readonly unknown[], data: unknown): unknown =>
 /** The app must not wait longer than this for the phone's storage. */
 export const soon = () => new Promise<undefined>((resolve) => setTimeout(resolve, 1_000));
 
-export const forgetKept = () => Promise.race([store("kept", "readwrite", (rows) => rows.clear()), soon()]);
+export const forgetKept = () =>
+  Promise.race([
+    store(["kept", "book"], "readwrite", (rows, pages) => {
+      pages.clear();
+      return rows.clear();
+    }),
+    soon(),
+  ]);
 
 /** What was kept for this sign-in. A phone just started can take seconds to say. */
 export async function readKept(owner: string | null, now = Date.now()): Promise<Row[]> {

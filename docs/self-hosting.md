@@ -137,6 +137,15 @@ Send drivers the app's address. It takes them through three steps:
   whether someone else's is still right. Drivers don't see who left one; the office
   does, and can correct or hide it. Tips written without signal wait on the phone like
   the rest, but count from when they are sent. Removing one needs a connection.
+- **Truck.** A driver seated in a truck can hook and drop its trailers, report a defect
+  with photos, confirm the ones already open, and open the permit book. A defect
+  reported as not safe to drive takes the truck or trailer out of service at once.
+  Hooking one that isn't on record adds it for the office to check. A driver nobody
+  has seated in a truck sees none of this: the dispatch of a trip doesn't seat them.
+  Without signal these wait on the phone too, but count from when they are sent.
+- **Permit book.** The app keeps every page of it on the phone, so it opens without
+  signal at a roadside inspection. That can include the driver's own papers. The pages
+  go when the driver signs out or the paper leaves the book.
 - **Corrections.** A time that reaches the server late doesn't replace one that
   somebody entered meanwhile. The driver is told, and can send it again or drop it.
 - **Location.** The app never reads the phone's location. Automatic arrivals come
