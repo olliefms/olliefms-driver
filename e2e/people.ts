@@ -73,6 +73,18 @@ export async function driverWithTrip({ dispatched = true, role = "driver" } = {}
   return { tag, username, user, driver, truck, trip, ridgeway, halden, tolliver, stop, read };
 }
 
+/** The same driver, sitting in their truck with one trailer behind it. */
+export async function driverInTruck() {
+  const world = await driverWithTrip();
+  await office("PUT", `trucks/${world.truck.id}/roster`, { driverIds: [world.driver.id] });
+  const trailer = (unit: string) =>
+    office("POST", "trailers", { unitNumber: `${unit}-${world.tag}`, type: "reefer" });
+  const [first, second] = await Promise.all([trailer("R1"), trailer("R2")]);
+  await office("PUT", `trucks/${world.truck.id}/trailers`, { trailerIds: [first.id] });
+  const hooked = async () => (await office("GET", `trucks/${world.truck.id}`)).trailerIds;
+  return { ...world, first, second, hooked };
+}
+
 /** `asked` leaves the app at its question about alerts, which a browser that can show them is asked once. */
 export async function signIn(page: Page, username: string, { asked = false } = {}) {
   await page.goto("/");

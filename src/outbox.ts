@@ -1,5 +1,7 @@
 import type { Body } from "@olliefms/sdk";
 import { store } from "./db.js";
+import type { PhotosOf, Submission } from "./inspect/model.js";
+import { withoutTrailer } from "./inspect/send.js";
 
 // What the driver entered and the server doesn't have yet. An entry is written to the browser's database
 // before anything else, so closing the app or losing signal loses nothing. Times go in the order they were
@@ -49,6 +51,25 @@ export type What =
     }
   /** The driver has seen a defect somebody reported. */
   | { kind: "seen"; defect: string; words: string }
+  /** A signed inspection report. `units` are the numbers of its trailers by id. */
+  | {
+      kind: "inspection";
+      report: Submission;
+      words: string;
+      units: Record<string, string>;
+      photos: PhotosOf[];
+    }
+  /** What is left of it once the server has it: photos, by the defect they show. */
+  | { kind: "defectPhotos"; words: string; photos: { defect: string; from: number; count: number }[] }
+  /** The driver signed that they read somebody's report. */
+  | {
+      kind: "review";
+      inspection: string;
+      words: string;
+      signedName: string;
+      reviewedAt: string;
+      readAt: string;
+    }
   /** "Got it": the driver knows of a trip's changes, up to the version shown. */
   | { kind: "got"; version: number }
   /** What is left on the driver's log, for planning. */
@@ -67,7 +88,10 @@ export type TipAnswer = NonNullable<NewTip["answer"]>;
 
 const ofTrip = ({ kind }: What): boolean => kind === "time" || kind === "delay";
 const ofPlace = ({ kind }: What): boolean => kind === "tip" || kind === "vote";
-const ofTruck = ({ kind }: What): boolean => ["hook", "drop", "defect", "seen"].includes(kind);
+/** An inspection too: a trailer has to be hooked before its report comes. */
+const ofTruck = ({ kind }: What): boolean =>
+  ["hook", "drop", "defect", "seen", "inspection", "review"].includes(kind);
+const ofPapers = ({ kind }: What): boolean => kind === "paper" || kind === "defectPhotos";
 /** Nothing else hangs on it, so it can be dropped by itself. */
 export const byItself = (what: What): boolean => !ofTrip(what);
 
@@ -143,10 +167,13 @@ export interface Entry {
   problem?: string;
   /** The time the server had instead, where that is the problem. */
   saw?: string | null;
+  /** The trailer that is the problem, where the report can go without it. */
+  without?: string;
 }
 
 /** What became of sending one: done, turned down with a reason, half done, or to be tried again later. */
-export type Outcome = "done" | "later" | { refused: string; saw?: string | null } | { next: What };
+export type Outcome =
+  "done" | "later" | { refused: string; saw?: string | null; without?: string } | { next: What };
 export type Send = (entry: Entry, pages: () => Promise<Pages | undefined>) => Promise<Outcome>;
 
 export interface Shelf {
@@ -213,7 +240,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     lane(`${LOCK}.truck`, ({ what }) => ofTruck(what)),
     lane(`${LOCK}.hours`, ({ what }) => what.kind === "hours"),
     lane(`${LOCK}.got`, ({ what }) => what.kind === "got", false),
-    lane(`${LOCK}.papers`, ({ what }) => what.kind === "paper", false),
+    lane(`${LOCK}.papers`, ({ what }) => ofPapers(what), false),
   ];
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */
   const loose = new Map<string, Entry>();
@@ -319,7 +346,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
         // It got there, and was taken back while it did: around again, to clear it.
         if (!undoneSince) await drop(next.id);
       } else if (undoneSince) await drop(next.id);
-      else await change(next.id, { problem: outcome.refused, saw: outcome.saw });
+      else await change(next.id, { problem: outcome.refused, saw: outcome.saw, without: outcome.without });
     }
   };
 
@@ -452,19 +479,22 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     },
     /**
      * Asks for a refused one again: the driver has seen why, and means it. The server remembers its answer
-     * to a key, so it gets a new one.
+     * to a key, so it gets a new one. `less` leaves out the trailer that was the problem.
      */
-    async retry(id: string) {
+    async retry(id: string, less = false) {
       const found = await current(id);
       if (!found?.problem) return;
-      const { what, saw, undone } = found;
+      const { saw, undone, without } = found;
+      const { what } = found;
+      const rest = less && without && what.kind === "inspection" ? withoutTrailer(what, without) : undefined;
       await change(id, {
         problem: undefined,
         saw: undefined,
+        without: undefined,
         key: crypto.randomUUID(),
         // The server doesn't have it, or the driver has checked. One taken back still has to be looked for.
         tried: !!undone,
-        what: what.kind === "time" && saw !== undefined ? { ...what, was: saw } : what,
+        what: what.kind === "time" && saw !== undefined ? { ...what, was: saw } : (rest ?? what),
       });
       void flush();
     },

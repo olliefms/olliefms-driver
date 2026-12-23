@@ -179,7 +179,7 @@ it("sends the photos of a defect days later, unless they are there", async () =>
   const has = (getDefect: () => Promise<unknown>, uploadedBy = "dale") =>
     ({
       me: { getDefect },
-      documents: { create, get: async () => ({ uploadedBy }) },
+      documents: { create, get: async () => ({ uploadedBy, createdAt: new Date().toISOString() }) },
     }) as unknown as OllieClient;
   const page = [new ArrayBuffer(4)];
   const with1 = async () => ({ documentIds: ["x"] });

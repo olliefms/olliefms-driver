@@ -60,7 +60,7 @@ export async function handOver(owner: string, safe: Promise<void>) {
 
 /** All of somebody's, or everybody's where it isn't known who is leaving. */
 export async function clearDraft(owner = "") {
-  held.clear();
+  for (const key of [...held.keys()]) if (key.startsWith(owner)) held.delete(key);
   tell();
   const first = PREFIX + owner;
   await store("pages", "readwrite", (rows) => rows.delete(IDBKeyRange.bound(first, `${first}\uffff`)));

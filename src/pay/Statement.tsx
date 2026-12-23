@@ -1,9 +1,9 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { useApp, useTitle } from "../context.js";
-import { plain } from "../problem.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { money } from "../ui/money.js";
+import { Pdf } from "../ui/Pdf.js";
 import { dated, grouped, period, type Settlement } from "./model.js";
 
 const METHOD = { ach: "ACH", check: "check", cash: "cash", card: "card", other: "other" };
@@ -53,7 +53,7 @@ export function Statement() {
         </section>
       ))}
       <Totals data={data} />
-      <Pdf data={data} />
+      <Pdf name={data.number ?? "statement"} read={() => client.settlements.pdf(data.id)} />
     </>
   );
 }
@@ -75,40 +75,5 @@ function Totals({ data }: { data: Settlement }) {
         </div>
       ))}
     </section>
-  );
-}
-
-/** Hands the PDF to the phone: its own share sheet where there is one, which can also save and print. */
-function Pdf({ data }: { data: Settlement }) {
-  const { client } = useApp().session;
-  const load = useMutation({
-    networkMode: "always",
-    mutationFn: async () => {
-      const name = `${data.number ?? "statement"}.pdf`;
-      const file = new File([await (await client.settlements.pdf(data.id)).blob()], name, {
-        type: "application/pdf",
-      });
-      const url = URL.createObjectURL(file);
-      const link = Object.assign(document.createElement("a"), { href: url, download: name });
-      if (!navigator.canShare?.({ files: [file] })) link.click();
-      else
-        await navigator.share({ files: [file] }).catch((e) => {
-          // Closed by the driver is an answer. A phone that took the wait for the file as too long gets it anyway.
-          if (e?.name !== "AbortError") link.click();
-        });
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    },
-  });
-  return (
-    <>
-      <button type="button" className="button" disabled={load.isPending} onClick={() => load.mutate()}>
-        {load.isPending ? "Loading…" : "PDF"}
-      </button>
-      {load.error && (
-        <p className="warn box" role="alert">
-          {plain(load.error)}
-        </p>
-      )}
-    </>
   );
 }

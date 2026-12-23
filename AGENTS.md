@@ -19,6 +19,8 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - `src/shell/`: the frame, and the line that says what was just done.
 - `src/hours/`: what is left on the driver's log, typed in by them, and the server's plan for the trip. For planning, never a log.
 - `src/truck/`: the truck, its trailers and defects, and the permit book, whose pages `book.ts` keeps on the phone.
+- `src/inspect/`: inspection reports (DVIR): filling one in, signing for the last one, and past ones. `model.ts` turns answers into
+  what is sent.
 - `src/theme/`: themes, in the office app's format. `company.ts` puts the company's main color into one.
 - `test/`: Vitest. `e2e/`: Playwright, against a real server.
 
@@ -44,6 +46,9 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - The server takes no driver's paper that belongs to nothing: link it to a stop, or enter the receipt first.
 - **Hours never say more than the log did.** "Since" is never filled in for the driver, since an old rest carried over makes a tired
   driver look rested; hours typed over 15 minutes before Save are asked for again; and the plan is hidden while hours wait to be sent.
+- **A signed inspection report is sent as it was signed,** in the truck's lane, after the hook of a trailer it covers and before the next
+  signature. Its photos follow by themselves. The list and the words to sign stay what they were when the driver began.
+- **Never say that a report with nothing wrong is required by law.** The company decides whether to ask for one.
 - **No money is kept on the phone** but in a receipt that isn't sent yet, and nothing read as one person stays for the next: add new keys to `clear()` in
   `session.ts`. The outbox outlasts a sign-in that ended by itself, and knows whose it is.
 - **Nothing the server sends stays in the browser's own cache:** both clients in `session.ts` fetch with `no-store`.

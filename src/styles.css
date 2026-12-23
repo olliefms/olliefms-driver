@@ -575,6 +575,52 @@ textarea {
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
+/* An item to go through: its name, and what the driver found. */
+.check {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+.choice {
+  display: flow-root;
+}
+.choice legend {
+  float: left;
+  width: calc(100% - 200px);
+  min-height: 48px;
+  padding: 0 8px 0 0;
+  align-content: center;
+  overflow-wrap: anywhere;
+}
+.choice legend small {
+  display: block;
+}
+.choice > .chips {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
+  width: 200px;
+  gap: 4px;
+}
+.choice .chips span {
+  font-size: 0.9375rem;
+}
+.check + .button {
+  margin: 8px 0;
+}
+.wrong {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+.wrong > .chips {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
 
 /* Outside the menu */
 .notice {

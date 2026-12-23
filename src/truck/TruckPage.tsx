@@ -2,6 +2,8 @@ import { can } from "@olliefms/sdk";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useEntries, useMe, useNow, useTitle } from "../context.js";
+import { KIND } from "../inspect/model.js";
+import { InspectionRows, SignRows, useDuties } from "../inspect/Reports.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { ago } from "../time.js";
 import { currentStop } from "../trips/model.js";
@@ -97,6 +99,9 @@ export function TruckPage() {
           !trailers.length && <p>No trailer</p>
         )}
       </section>
+      <section className="card list" aria-label="Inspections">
+        <InspectionRows />
+      </section>
       <section className="card list" aria-labelledby="defects">
         <h2 id="defects">Defects</h2>
         {defects.map((one) => (
@@ -179,6 +184,7 @@ export function TruckRow() {
   const me = useMe();
   const entries = useEntries();
   const { truck: all } = useTruck();
+  const { toSign, ask, begun } = useDuties();
   if (!all?.truck) return null;
   const { truck, trailers } = all;
   const toSee = can(me, "me.acknowledgeDefect") ? unseen(all, me, entries).length : 0;
@@ -197,6 +203,13 @@ export function TruckRow() {
           </span>
         )}
       </Link>
+      <SignRows reports={toSign} />
+      {(ask || begun) && (
+        <Link className="row sets" to="/truck/inspect" state={{ kind: ask }}>
+          <b>{ask ? `${KIND[ask]} inspection` : "Inspection"}</b>
+          <span>{begun ? "Continue" : "Start"}</span>
+        </Link>
+      )}
     </section>
   );
 }

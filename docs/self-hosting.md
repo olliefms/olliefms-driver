@@ -115,8 +115,8 @@ Send drivers the app's address. It takes them through three steps:
 ## What to know
 
 - **No signal.** The app opens without a connection and shows the trips, stop
-  details, changes, driver tips, hours left and alerts it last read, up to seven days old. Arrivals,
-  departures, delay reports, "Got it", hours and scanned papers are kept on the phone and sent when the app is
+  details, changes, driver tips, hours left, inspections and alerts it last read, up to seven days old. Arrivals,
+  departures, delay reports, "Got it", hours, inspection reports and scanned papers are kept on the phone and sent when the app is
   open and has a connection, each with the time the driver pressed the button. A
   phone doesn't let a closed web app send them. The top of the screen says how
   many are waiting. One limit: a trip that starts by itself when the last one ends
@@ -148,6 +148,16 @@ Send drivers the app's address. It takes them through three steps:
   Hooking one that isn't on record adds it for the office to check. A driver nobody
   has seated in a truck sees none of this: the dispatch of a trip doesn't seat them.
   Without signal these wait on the phone too, but count from when they are sent.
+- **Inspection reports (DVIR).** A driver seated in a truck goes through the truck and its trailers, says
+  what is wrong with photos, and signs with their typed name. The company chooses its own extra items and
+  whether the app asks for a pre-trip and a post-trip report every day, on the server
+  (its docs/operations/inspection-reports.md). Nothing is blocked when one is missing. The app asks for a pre-trip
+  report when none was signed in the last 16 hours, and for a post-trip report from 8 hours after it. Before driving, the
+  driver reads and signs the last report that lists a defect, and again when a repair on it has been signed off.
+  A report signed without signal counts from when it was signed, for up to 30 days; one begun and not signed is
+  dropped after 12 hours. If the server refuses a trailer that was never hooked, the driver can send the report
+  without it. A defect marked "Gone" stays open until the office closes it, and is named in the report's notes. The last 25
+  reports the driver signed open without signal; their photos and the PDF need a connection.
 - **Permit book.** The app keeps every page of it on the phone, so it opens without
   signal at a roadside inspection. That can include the driver's own papers. The pages
   go when the driver signs out or the paper leaves the book.

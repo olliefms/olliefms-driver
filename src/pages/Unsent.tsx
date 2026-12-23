@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useApp, useEntries, useMe, useOnline, useTitle } from "../context.js";
+import { withoutTrailer } from "../inspect/send.js";
 import { byItself, type Entry, outbox } from "../outbox.js";
 import { readDraft, setDraft } from "../scan/draft.js";
 import { withdraw } from "../scan/withdraw.js";
@@ -31,6 +32,9 @@ export function entryWords({ what, tripNumber, timezone, undone }: Entry): strin
   if (what.kind === "drop") return `Drop ${what.unit}`;
   if (what.kind === "defect") return `Defect, ${what.unit}: ${what.description}`;
   if (what.kind === "seen") return `Seen: ${what.words}`;
+  if (what.kind === "inspection") return what.words;
+  if (what.kind === "defectPhotos") return `Photos, ${what.words}`;
+  if (what.kind === "review") return `Read and signed: ${what.words}`;
   if (what.kind === "got") return `Got it, trip ${tripNumber}`;
   if (what.kind === "hours") return `Hours, ${duration(what.hours.driveMinutes)} drive`;
   const name = what.field === "actualArrival" ? "Arrived" : "Departed";
@@ -117,6 +121,16 @@ function Waiting({ entry, online }: { entry: Entry; online: boolean }) {
           {problem && (
             <button type="button" className="button" disabled={busy} onClick={() => void outbox.retry(id)}>
               Send again
+            </button>
+          )}
+          {entry.without && what.kind === "inspection" && withoutTrailer(what, entry.without) && (
+            <button
+              type="button"
+              className="button"
+              disabled={busy}
+              onClick={() => void outbox.retry(id, true)}
+            >
+              Send without {what.units[entry.without]}
             </button>
           )}
           {what.kind === "hook" && (
