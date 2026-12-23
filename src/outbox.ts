@@ -2,6 +2,7 @@ import type { Body } from "@olliefms/sdk";
 import { store } from "./db.js";
 import type { Draft, PhotosOf, Submission } from "./inspect/model.js";
 import { withoutTrailer } from "./inspect/send.js";
+import { noted } from "./noted.js";
 
 // What the driver entered and the server doesn't have yet. An entry is written to the browser's database
 // before anything else, so closing the app or losing signal loses nothing. Times go in the order they were
@@ -195,7 +196,7 @@ export interface Shelf {
   remove(id: string): Promise<boolean>;
 }
 
-export const browserShelf: Shelf = {
+export const browserShelf: Shelf = noted({
   all: async () =>
     (await store<Entry[]>("outbox", "readonly", (rows) => rows.getAll()))?.result.sort((a, b) => a.at - b.at),
   put: async (entry, pages) =>
@@ -213,7 +214,7 @@ export const browserShelf: Shelf = {
       others.delete(id);
       return rows.delete(id);
     })),
-};
+});
 
 const LOCK = "olliefms-driver.outbox";
 interface Lane {
