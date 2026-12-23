@@ -11,7 +11,15 @@ import {
   type TokenSet,
   type TokenStore,
 } from "@olliefms/sdk";
-import { closedIn, closedNow, isSuspended, setClosed, unlessClosed, unlessSuspended } from "../closed.js";
+import {
+  closedIn,
+  closedNow,
+  isSuspended,
+  noticing,
+  setClosed,
+  unlessClosed,
+  unlessSuspended,
+} from "../closed.js";
 import type { AppConfig } from "../config.js";
 import { forgetInspection } from "../inspect/draft.js";
 import { forgetKept } from "../kept.js";
@@ -111,7 +119,8 @@ export interface Session {
 export function createSession(config: AppConfig): Session {
   // Kept by versions before the server told what changed on a trip.
   for (const old of ["seen", "seen-by"]) localStorage.removeItem(`olliefms-driver.${old}`);
-  const app = { server: config.server, clientId: config.clientId };
+  const plainly = noticing((input, init) => fetch(input, init));
+  const app = { server: config.server, clientId: config.clientId, fetch: plainly };
   const scope = `${config.clientId}@${config.server}`;
   const tokenKey = `olliefms-driver.tokens:${scope}`;
   const meKey = `olliefms-driver.me:${scope}`;
@@ -169,7 +178,7 @@ export function createSession(config: AppConfig): Session {
     signedIn,
     signInId,
     async signIn(returnTo) {
-      const scope = config.scope ?? asked((await discoverServer(config.server)).scopes ?? []);
+      const scope = config.scope ?? asked((await discoverServer(config.server, plainly)).scopes ?? []);
       const request = await createAuthorizationRequest({ ...app, redirectUri, scope });
       sessionStorage.setItem(requestKey, JSON.stringify({ request, returnTo }));
       location.assign(request.url);
@@ -243,9 +252,6 @@ export function createSession(config: AppConfig): Session {
       try {
         me = await client.me.get();
       } catch (e) {
-        // Where the sign-in was to be renewed first, the SDK can't say why that was refused.
-        const unsure = e instanceof OllieAuthError && !e.signedOut;
-        if (unsure && !closedNow() && (await isSuspended(config.server))) setClosed("suspended");
         const last = this.lastMe();
         // An answer, not a failure: it is still that driver.
         if (closedNow() === "suspended" && last) return last;

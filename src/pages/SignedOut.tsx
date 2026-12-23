@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Me } from "../auth/session.js";
+import { useClosed } from "../closed.js";
 import { NOBODY, useCompany } from "../company.js";
 import { useApp, useOnline, useTitle } from "../context.js";
 import { phone, useInstallState } from "../install.js";
@@ -53,6 +54,7 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem?: s
   const { session } = useApp();
   const state = useInstallState();
   const nobody = useCompany() === NOBODY;
+  const suspended = useClosed() === "suspended";
   const queries = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -90,6 +92,7 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem?: s
   return (
     <Notice title={first ? "Put the app on your phone" : "Sign in"}>
       {props.ended && !problem && <p role="status">You were signed out. Sign in again.</p>}
+      {suspended && !problem && <p className="warn box">Your company's account is suspended.</p>}
       {problem && (
         <p className="warn box" role="alert">
           {problem}

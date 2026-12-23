@@ -38,29 +38,46 @@ export async function closedBy(res: Response): Promise<Closed | null> {
   return CODES[String(problem?.type).split("/").at(-1) ?? ""] ?? null;
 }
 
-/** Asks whether the company is still suspended. Undefined with no signal. */
+/**
+ * Asks whether the company is still suspended. Undefined where nothing says: with no signal, or from a server in trouble.
+ */
 export async function isSuspended(server: string): Promise<boolean | undefined> {
   try {
     const res = await fetch(`${server}/v1/brand`, { signal: AbortSignal.timeout(15_000), cache: "no-store" });
-    return (await closedBy(res)) === "suspended";
+    if ((await closedBy(res)) === "suspended") return true;
+    return res.status >= 500 || [408, 429].includes(res.status) ? undefined : false;
   } catch {
     return undefined;
   }
 }
 
-/** What a request fails with. The SDK tells of it as of a lost connection, mostly, with this as the cause. */
+/** What a request fails with. The SDK mostly tells of it as of a lost connection, with this as the cause. */
 class AccountClosed extends TypeError {
-  constructor() {
-    super("The account is closed");
+  constructor(readonly why: Closed) {
+    super(`Your company's account is ${why}.`);
   }
 }
-export const becauseClosed = (e: unknown) =>
-  e instanceof AccountClosed || (e instanceof Error && e.cause instanceof AccountClosed);
+/** What to tell of a request that failed because of the account. */
+export function toldClosed(e: unknown): string | undefined {
+  const found = e instanceof Error && e.cause instanceof AccountClosed ? e.cause : e;
+  return found instanceof AccountClosed ? found.message : undefined;
+}
 
 /** A suspended company's server renews no sign-in, so nothing is to try. */
 export function unlessSuspended() {
-  if (closed === "suspended") throw new AccountClosed();
+  if (closed === "suspended") throw new AccountClosed(closed);
 }
+
+/** Notices the server's word on the account in any answer, those to a sign-in or its renewal too. */
+export const noticing =
+  (send: typeof fetch): typeof fetch =>
+  async (input, init) => {
+    const res = await send(input, init);
+    const why = await closedBy(res);
+    if (!why) return res;
+    setClosed(why);
+    throw new AccountClosed(why);
+  };
 
 /** Goes up with every write that the server has, or may have: anything but one it turned down. */
 let writes = 0;
@@ -72,20 +89,18 @@ const OPEN = ["/v1/me", "/v1/system/version"];
 /** Fails as with no signal while the account is closed, so that nothing entered counts as refused. */
 export function unlessClosed(server: string, send: typeof fetch): typeof fetch {
   const open = OPEN.map((path) => server + path);
-  return async (input, init) => {
+  return noticing(async (input, init) => {
     const asked = input instanceof Request ? input : undefined;
     const url = asked?.url ?? String(input);
     const method = init?.method ?? asked?.method ?? "GET";
-    if (closed && !(closed === "closed" && method === "GET" && open.includes(url))) throw new AccountClosed();
+    if (closed && !(closed === "closed" && method === "GET" && open.includes(url)))
+      throw new AccountClosed(closed);
     let res: Response | undefined;
     try {
       res = await send(input, init);
+      return res;
     } finally {
       if (method !== "GET" && !(res && res.status >= 400 && res.status < 500)) writes++;
     }
-    const why = await closedBy(res);
-    if (!why) return res;
-    setClosed(why);
-    throw new AccountClosed();
-  };
+  });
 }

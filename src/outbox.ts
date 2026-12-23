@@ -358,7 +358,11 @@ export function createOutbox(shelf: Shelf = browserShelf) {
         continue;
       }
       const before = writesNow();
-      const outcome = await how(next, async () => loosePages.get(next.id) ?? shelf.pages(next.id));
+      // Marked for later tries. In this one nothing has gone before it, however long it has waited.
+      const outcome = await how(
+        { ...next, tried: first.tried },
+        async () => loosePages.get(next.id) ?? shelf.pages(next.id),
+      );
       if (owner !== mine) return true;
       if (outcome === "later") {
         // Turned away at the door, so the server can't have it. It may stay closed for longer than the server

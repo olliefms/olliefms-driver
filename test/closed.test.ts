@@ -112,6 +112,24 @@ it("does so where an earlier try got no answer", async () => {
   expect(box.entries()).toMatchObject([{ tried: true }]);
 });
 
+it("sends what waited for days without ever leaving the phone", async () => {
+  const send = vi.fn(async () => new Response("{}", { headers: { "content-type": "application/json" } }));
+  const client = clientOf(send);
+  const box = newBox();
+  setClosed("suspended");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    await box.open("dale", (one) => sendEntry(client, new QueryClient(), one));
+    await box.add(delay);
+    vi.setSystemTime(Date.now() + 3 * 86_400_000);
+    setClosed(null);
+    await vi.waitFor(() => expect(box.entries()).toEqual([]));
+    expect(send).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("holds what is entered while the account is closed, and sends it once it opens", async () => {
   const box = createOutbox(shelf());
   const send = vi.fn(async () => "done" as const);

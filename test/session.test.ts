@@ -1,6 +1,7 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { asked, createSession, safePath } from "../src/auth/session.js";
 import { closedNow, setClosed } from "../src/closed.js";
+import { plain } from "../src/problem.js";
 
 const config = {
   server: "https://api.example.com",
@@ -108,35 +109,79 @@ it("knows from the last answer, and then from the next, whether the company's ac
   send.mockRestore();
 });
 
-it("asks a suspended company's server only whether it still is, and stays the same driver", async () => {
-  let suspended = true;
-  const paths: string[] = [];
-  const send = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-    paths.push(new URL(String(url)).pathname);
-    const body = suspended
-      ? { type: "https://olliefms.org/problems/tenant-suspended", status: 403 }
-      : { id: "dale", company: { status: "active" } };
-    return new Response(JSON.stringify(body), {
-      status: suspended ? 403 : 200,
-      headers: { "content-type": "application/json" },
-    });
+const suspension = () => {
+  const server = { suspended: true, brand: 0, paths: [] as string[] };
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    const { pathname } = new URL(String(url));
+    server.paths.push(pathname);
+    if (server.brand && pathname === "/v1/brand") return json(server.brand, {});
+    if (server.suspended)
+      return json(403, { type: "https://olliefms.org/problems/tenant-suspended", status: 403 });
+    if (pathname.endsWith("oauth-protected-resource"))
+      return json(200, { resource: config.server, authorization_servers: [config.server] });
+    if (pathname.endsWith("openid-configuration"))
+      return json(200, { issuer: config.server, token_endpoint: `${config.server}/token` });
+    if (pathname === "/token") return json(200, { access_token: "b", refresh_token: "s", expires_in: 900 });
+    return json(200, { id: "dale", company: { status: "active" } });
   });
   localStorage.setItem(SIGN_IN, "one");
   localStorage.setItem(ME, JSON.stringify({ id: "one", me: { id: "dale" } }));
   // The sign-in has run out, so it is the renewal that is refused.
   localStorage.setItem(TOKENS, JSON.stringify({ access_token: "a", refresh_token: "r", expires_at: 1 }));
+  return server;
+};
+afterEach(() => {
+  vi.restoreAllMocks();
+  setClosed(null);
+});
+
+it("asks a suspended company's server only whether it still is, and stays the same driver", async () => {
+  const server = suspension();
   const session = createSession(config);
-  expect(await session.readMe()).toEqual({ id: "dale" });
+  // Whichever request finds out: here one of the outbox's.
+  const failed = await session
+    .clientNow()
+    .trips.get("t")
+    .catch((e) => e);
+  expect(plain(failed)).toBe("Your company's account is suspended.");
   expect(closedNow()).toBe("suspended");
   expect(session.signedIn()).toBe(true);
-  paths.length = 0;
+  server.paths.length = 0;
   await expect(session.client.trips.get("t")).rejects.toThrow();
-  expect(paths).toEqual([]);
+  await expect(session.clientNow().trips.get("t")).rejects.toThrow();
+  expect(server.paths).toEqual([]);
   expect(await session.readMe()).toEqual({ id: "dale" });
-  expect(paths).toEqual(["/v1/brand"]);
-  suspended = false;
-  localStorage.setItem(TOKENS, JSON.stringify({ access_token: "a", expires_at: Date.now() + 3_600_000 }));
+  expect(server.paths).toEqual(["/v1/brand"]);
+  // A server in trouble says nothing of it.
+  server.brand = 502;
   await session.readMe();
+  expect(closedNow()).toBe("suspended");
+  server.brand = 0;
+  server.suspended = false;
+  expect(await session.readMe()).toMatchObject({ company: { status: "active" } });
   expect(closedNow()).toBeNull();
-  send.mockRestore();
+  expect(session.signedIn()).toBe(true);
+});
+
+it("finds a closed company suspended, and takes no other failure for an answer", async () => {
+  const server = suspension();
+  localStorage.setItem(ME, JSON.stringify({ id: "one", me: { id: "dale", company: { status: "closed" } } }));
+  const session = createSession(config);
+  expect(closedNow()).toBe("closed");
+  await session.readMe();
+  expect(closedNow()).toBe("suspended");
+  session.forget();
+  expect(closedNow()).toBeNull();
+  server.suspended = false;
+  await expect(session.readMe()).rejects.toThrow();
+});
+
+it("says at sign-in that the company is suspended", async () => {
+  suspension();
+  const failed = await createSession({ ...config, server: "https://never-read.example.com" })
+    .signIn("/")
+    .catch((e) => e);
+  expect(plain(failed)).toBe("Your company's account is suspended.");
 });
