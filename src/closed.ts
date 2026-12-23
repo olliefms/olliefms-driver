@@ -25,13 +25,35 @@ export const useClosed = () => useSyncExternalStore(onClosed, closedNow);
 export const closedIn = (me: unknown): boolean =>
   (me as { company?: { status?: string } } | undefined)?.company?.status === "closed";
 
+/** What a request fails with. The SDK tells of it as of a lost connection, with this as the cause. */
+class AccountClosed extends TypeError {
+  constructor() {
+    super("The account is closed");
+  }
+}
+export const becauseClosed = (e: unknown) => e instanceof Error && e.cause instanceof AccountClosed;
+
+/** Goes up with every write that the server has, or may have: anything but one it turned down. */
+let writes = 0;
+export const writesNow = () => writes;
+
+/** What a closed company's server still answers, of what this app asks. */
+const OPEN = ["/v1/me", "/v1/system/version"];
+
 /** Fails as with no signal while the account is closed, so that nothing entered counts as refused. */
 export function unlessClosed(server: string, send: typeof fetch): typeof fetch {
-  const me = `${server}/v1/me`;
+  const open = OPEN.map((path) => server + path);
   return async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (closed && url !== me) throw new TypeError("The account is closed");
-    const res = await send(input, init);
+    const asked = input instanceof Request ? input : undefined;
+    const url = asked?.url ?? String(input);
+    const method = init?.method ?? asked?.method ?? "GET";
+    if (closed && !(method === "GET" && open.includes(url))) throw new AccountClosed();
+    let res: Response | undefined;
+    try {
+      res = await send(input, init);
+    } finally {
+      if (method !== "GET" && !(res && res.status >= 400 && res.status < 500)) writes++;
+    }
     if (res.status !== 403) return res;
     const problem = await res
       .clone()
@@ -39,6 +61,6 @@ export function unlessClosed(server: string, send: typeof fetch): typeof fetch {
       .catch(() => null);
     if (!String(problem?.type).endsWith("/company-closed")) return res;
     setClosed(true);
-    throw new TypeError("The account is closed");
+    throw new AccountClosed();
   };
 }

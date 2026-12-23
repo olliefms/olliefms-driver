@@ -216,6 +216,7 @@ export function createSession(config: AppConfig): Session {
     forget(ended = false) {
       const who = this.lastMe()?.id;
       clear();
+      setClosed(false);
       void forgetKept();
       // One that ended by itself goes on with its alerts: they are still that driver's, until somebody else signs in.
       if (!ended) {

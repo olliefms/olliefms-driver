@@ -1,5 +1,5 @@
 import type { Body } from "@olliefms/sdk";
-import { closedNow, onClosed } from "./closed.js";
+import { closedNow, onClosed, writesNow } from "./closed.js";
 import { store } from "./db.js";
 import type { Draft, PhotosOf, Submission } from "./inspect/model.js";
 import { withoutTrailer } from "./inspect/send.js";
@@ -357,9 +357,13 @@ export function createOutbox(shelf: Shelf = browserShelf) {
         await drop(next.id);
         continue;
       }
+      const before = writesNow();
       const outcome = await how(next, async () => loosePages.get(next.id) ?? shelf.pages(next.id));
       if (owner !== mine) return true;
       if (outcome === "later") {
+        // Turned away at the door, so the server can't have it. It may stay closed for longer than the server
+        // remembers what it was sent, and this must not be taken then for one that may have got through.
+        if (!first.tried && closedNow() && writesNow() === before) await change(next.id, { tried: false });
         if (one.ordered) return false;
         later.add(next.id);
         continue;

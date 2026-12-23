@@ -414,6 +414,7 @@ test("a closed company's driver is told, loses nothing, and goes on when it open
   page,
 }) => {
   const world = await driverWithTrip();
+  await page.clock.install();
   await signIn(page, world.username);
   await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
   // The copy of what was read is written.
@@ -457,7 +458,11 @@ test("a closed company's driver is told, loses nothing, and goes on when it open
   await expect(page.getByText("2 waiting to send")).toBeVisible();
   await expect(page.getByRole("button", { name: "Check again" })).toBeEnabled();
   await page.unroute(`${SERVER}/v1/**`);
-  await page.getByRole("button", { name: "Check again" }).click();
+  // By itself, with the app left on screen.
+  const alerts = page.waitForRequest(`${SERVER}/v1/notifications/stream`);
+  const trips = page.waitForRequest(/\/v1\/trips\?/);
+  await page.clock.fastForward("16:00");
+  await Promise.all([alerts, trips]);
   await expect(page.getByText("All sent")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Your company's account is closed.")).toHaveCount(0);
   const [first] = (await world.read()).stops;
