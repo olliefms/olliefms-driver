@@ -9,6 +9,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - `src/auth/session.ts`: sign-in, the tokens, sign-out. `WANTED` is the access the app asks for.
 - `src/company.ts`: the company as anyone may see it, for the page before sign-in. The one call that doesn't go through
   the SDK.
+- `src/closed.ts`: a company whose account is closed.
 - `src/install.ts`, `src/pages/InstallSteps.tsx`: putting the app on the phone.
 - `src/outbox.ts`: what the driver entered and the server doesn't have yet. `src/send.ts` sends one entry and
   decides what became of it. `src/trips/record.ts` is what the pages call.
@@ -34,6 +35,8 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - **An entry is sent once, in order, and only as the person who made it.** It keeps its idempotency key until the
   server refuses it. The trip is read before each time is
   sent, so it never overwrites one that a person entered meanwhile, unless the driver has seen it and insists.
+- **A closed company is treated like no signal, not as a refusal.** The server's 403 `company-closed` stops every call through the SDK's
+  client but `GET /v1/me` and the server's version, and what was entered waits. `/v1/me` is asked on opening, on coming into view, by "Check again" and every 15 minutes.
 - **The app never tracks the driver.** No location in the background, and none sent with an entry.
 - **It asks for a driver's access only,** whatever else the person may do. New access goes in `WANTED`, and reaches
   people when they next sign in.

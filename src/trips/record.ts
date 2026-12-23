@@ -1,5 +1,5 @@
 import { type Entry, outbox, type TimeField, type What } from "../outbox.js";
-import { say } from "../shell/said.js";
+import { say, saySending } from "../shell/said.js";
 import { clock } from "../time.js";
 import type { Stop, Trip } from "./model.js";
 
@@ -38,14 +38,12 @@ export async function recordTime(trip: Trip, stop: Stop, field: TimeField, at: n
 
 export async function reportDelay(trip: Trip, stop: Stop, what: Omit<What & { kind: "delay" }, "kind">) {
   await outbox.add({ ...about(trip, stop), what: { kind: "delay", ...what } });
-  say(navigator.onLine ? "Sending to dispatch" : "Saved, sends when you have signal");
+  saySending("Sending to dispatch");
 }
-
-const sending = () => (navigator.onLine ? "Sending" : "Saved, sends when you have signal");
 
 export async function leaveTip(trip: Trip, stop: Stop, what: Omit<What & { kind: "tip" }, "kind">) {
   await outbox.add({ ...about(trip, stop), what: { kind: "tip", ...what } });
-  say(sending());
+  saySending();
 }
 
 /** Says what the driver thinks of a tip. A last word that hasn't left yet is replaced. */

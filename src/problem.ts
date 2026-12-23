@@ -1,4 +1,5 @@
 import { OllieApiError, OllieNetworkError, OllieTimeoutError } from "@olliefms/sdk";
+import { becauseClosed } from "./closed.js";
 
 const part = (name: string) =>
   name
@@ -34,6 +35,7 @@ export function plain(e: unknown, otherwise = "Something went wrong."): string {
     if (said) return /[.!?]$/.test(said) ? said : `${said}.`;
     return e.status >= 500 ? "Server error. Try again in a moment." : otherwise;
   }
+  if (becauseClosed(e)) return "Your company's account is closed.";
   if (e instanceof OllieNetworkError) return "Can't reach the server. Check your connection.";
   if (e instanceof OllieTimeoutError) return "The server took too long to respond.";
   return e instanceof Error ? e.message : otherwise;

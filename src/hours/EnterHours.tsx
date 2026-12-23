@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { useMe, useTitle } from "../context.js";
 import { outbox } from "../outbox.js";
 import { Back, Plain } from "../shell/Shell.js";
-import { say } from "../shell/said.js";
+import { saySending } from "../shell/said.js";
 import { boxValue, DAY, here, lastMomentOf, zoneName } from "../time.js";
 import { useUnsaved } from "../ui/unsaved.js";
 import { isResting, LASTS, MOST, minutesOf, STATUS, type Status } from "./model.js";
@@ -81,7 +81,7 @@ export function EnterHours() {
         },
       },
     });
-    say(navigator.onLine ? "Sending" : "Saved, sends when you have signal");
+    saySending();
     go("/hours");
   };
   return (

@@ -5,7 +5,7 @@ import { useApp, useEntries, useMe, useNow, useTitle } from "../context.js";
 import { outbox } from "../outbox.js";
 import { PaperPages } from "../scan/PaperPage.js";
 import { Back, Plain } from "../shell/Shell.js";
-import { say } from "../shell/said.js";
+import { saySending } from "../shell/said.js";
 import { when } from "../time.js";
 import { useTruck } from "../truck/queries.js";
 import { Pdf } from "../ui/Pdf.js";
@@ -273,7 +273,7 @@ function Sign(props: { report: Report; statement: string; hold: () => void; read
             },
           })
           .then(() => {
-            say(navigator.onLine ? "Sending" : "Saved, sends when you have signal");
+            saySending();
             go("/truck");
           });
       }}

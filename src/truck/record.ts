@@ -1,5 +1,5 @@
 import { type Entry, outbox, type Pages, type What } from "../outbox.js";
-import { say } from "../shell/said.js";
+import { say, saySending } from "../shell/said.js";
 import { unitsOf } from "./model.js";
 
 type Of<K extends What["kind"]> = Omit<Extract<What, { kind: K }>, "kind">;
@@ -46,7 +46,7 @@ export async function drop(what: Of<"drop">) {
 
 export async function reportDefect(what: Of<"defect">, pages: Pages) {
   const entry = await add({ kind: "defect", ...what }, pages.length ? pages : undefined);
-  say(navigator.onLine ? "Sending" : "Saved, sends when you have signal");
+  saySending();
   return entry;
 }
 

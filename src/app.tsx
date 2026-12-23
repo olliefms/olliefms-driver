@@ -9,6 +9,7 @@ import {
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import type { Me } from "./auth/session.js";
+import { closedNow, onClosed, useClosed } from "./closed.js";
 import { NOBODY, rememberCompany, useCompany } from "./company.js";
 import { AppContext, type App as Install, MeContext, useApp } from "./context.js";
 import { EnterHours } from "./hours/EnterHours.js";
@@ -35,7 +36,7 @@ import { sendEntry } from "./send.js";
 import { Plain, Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
 import { setCompanyColor } from "./theme/apply.js";
-import { setHere } from "./time.js";
+import { MINUTE, setHere } from "./time.js";
 import { Changed } from "./trips/Changed.js";
 import { Delayed } from "./trips/Delayed.js";
 import { Past } from "./trips/Past.js";
@@ -58,12 +59,32 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   const [ended, setEnded] = useState(false);
   const location = useLocation();
   const here = location.pathname + location.search + location.hash;
+  const closed = useClosed();
+  const queries = useQueryClient();
   const me = useQuery({
     queryKey: ["me"],
     enabled: signedIn,
     queryFn: () => session.readMe(),
     retry: false, // the SDK has already tried again
+    // Coming into view asks too.
+    refetchInterval: closed && 15 * MINUTE,
   });
+  const { refetch } = me;
+  useEffect(() => {
+    if (!closed) return;
+    const ask = () => void refetch();
+    addEventListener("online", ask);
+    return () => removeEventListener("online", ask);
+  }, [closed, refetch]);
+  // Open again: what failed meanwhile is read anew.
+  useEffect(
+    () =>
+      onClosed(() => {
+        if (!closedNow())
+          void queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "me" });
+      }),
+    [queries],
+  );
   const over = signedIn && overBecause(me.error);
   useEffect(() => {
     if (!over) return;
@@ -174,7 +195,13 @@ export function App(props: {
   const { app, kept = [], late, signInProblem } = props;
   const [queries] = useState(() => {
     const made = new QueryClient({
-      defaultOptions: { queries: { staleTime: 15_000, networkMode: "always" } },
+      defaultOptions: {
+        queries: {
+          staleTime: 15_000,
+          networkMode: "always",
+          retry: (failures) => failures < 3 && !closedNow(),
+        },
+      },
       queryCache: new QueryCache({ onError: tell }),
     });
     bringBack(made, kept);

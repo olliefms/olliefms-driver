@@ -9,8 +9,9 @@ https address for the app alone, such as `https://driver.example.com`. Phones
 install the app, and show its alerts, only over https. It can't share an
 address with the office app or live in a folder.
 
-The server needs an https address too, such as `https://api.example.com`, from your
-reverse proxy, and its `.env` has to name it, or sign-in can't work:
+The server needs an https address too, such as `https://api.example.com`. The server's guide
+[HTTPS on your own domain](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/https.md)
+sets up both addresses with the proxy that comes with it. The server's `.env` has to name it, or sign-in can't work:
 
 ```sh
 PUBLIC_BASE_URL=https://api.example.com
@@ -81,6 +82,7 @@ docker run -d -p 8081:8080 -e OLLIEFMS_SERVER=https://api.example.com \
 ```
 
 Put your reverse proxy, which holds the https certificate, in front of port 8081.
+Where it runs on the same machine, as the server's own does, write `-p 127.0.0.1:8081:8080`, so that only the proxy reaches the app.
 The office app's guide uses 8080, so both can run on one machine; any free port will do.
 With Docker, write `docker run -d --restart unless-stopped` and the rest, to have the app back after a reboot.
 With Apple's [`container`](https://github.com/apple/container), write `container`
@@ -138,6 +140,10 @@ other settings too. For this:
 Sign-ins, alerts and everything kept on the phone belong to one company's address. Someone who drives
 for two companies installs the app from both.
 
+When a tenant is [closed](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/tenancy.md#closing-a-company),
+its drivers see that the account is closed. For a week they can still open what is on the phone, and what they enter waits there. It
+is sent after the account opens again, when the app is opened or within 15 minutes if it is on screen.
+
 `{tenant}` has to be the whole first part of the host name in `OLLIEFMS_SERVER`: not `https://fleet-{tenant}.example.com`.
 
 Send only `*.driver.example.com` to the app. It takes the first part of any longer name for a company, so
@@ -193,8 +199,8 @@ Send drivers the app's address. It takes them through three steps:
   usually well under 1 MB a page. PDFs chosen from the phone go as they are. The server's
   `DOCUMENT_MAX_MB` limits one paper with all its pages (the app itself stops at
   25 MB and 50 pages), and a reverse proxy in
-  front of the server has to let that much through. If you use the server's own
-  `Caddyfile` and it says `max_size 1MiB`, raise that to `30MiB` and run `docker compose restart proxy`. Papers not sent yet are kept
+  front of the server has to let that much through. The server's own proxy does since `4eb9da4`;
+  an older one stops papers over 1 MiB, so update the server. Papers not sent yet are kept
   on the phone with the other entries. A driver can remove a paper for a day.
 - **Receipts** become expenses for the office to review. The server finds the truck and
   the trip by the time of entry. It finds neither for a receipt with an earlier date,

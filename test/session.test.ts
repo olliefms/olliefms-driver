@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { asked, createSession, safePath } from "../src/auth/session.js";
+import { closedNow, setClosed } from "../src/closed.js";
 
 const config = {
   server: "https://api.example.com",
@@ -85,4 +86,23 @@ it("asks for a driver's own access only, as the server names it", () => {
     "olliefms:me:read",
   ];
   expect(asked(offered)).toBe("openid offline_access olliefms:trips:read:self olliefms:me:read");
+});
+
+it("knows from the last answer, and then from the next, whether the company's account is closed", async () => {
+  const answer = (status: string) => async () =>
+    new Response(JSON.stringify({ id: "dale", company: { status } }), {
+      headers: { "content-type": "application/json" },
+    });
+  localStorage.setItem(TOKENS, JSON.stringify({ accessToken: "a", expiresAt: Date.now() + 3_600_000 }));
+  localStorage.setItem(SIGN_IN, "one");
+  const send = vi.spyOn(globalThis, "fetch").mockImplementation(answer("closed"));
+  await createSession(config).readMe();
+  expect(closedNow()).toBe(true);
+  setClosed(false);
+  const again = createSession(config);
+  expect(closedNow()).toBe(true);
+  send.mockImplementation(answer("active"));
+  await again.readMe();
+  expect(closedNow()).toBe(false);
+  send.mockRestore();
 });

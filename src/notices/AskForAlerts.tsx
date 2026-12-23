@@ -21,6 +21,11 @@ export function useAsksForAlerts(me: Me): { state: "wait" | "ask" | "no"; key: s
     return () => clearTimeout(timer);
   }, [wanted, isPending]);
   const ask = data?.state === "off" && !!data.key;
+  // Told later, by an account that opens again or a signal that is back, it would cover what the driver is doing.
+  const never = wanted && !isPending && !ask;
+  useEffect(() => {
+    if (never) setWanted(false);
+  }, [never]);
   return {
     state: !wanted ? "no" : ask ? "ask" : isPending ? "wait" : "no",
     key: data?.key ?? "",

@@ -329,6 +329,17 @@ summary {
   color: var(--warning);
   text-decoration: none;
 }
+.closed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.closed span {
+  flex: 1;
+}
 .banner.floating {
   position: fixed;
   inset: auto 12px calc(76px + env(safe-area-inset-bottom));
