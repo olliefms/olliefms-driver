@@ -1,0 +1,40 @@
+import { expect, it } from "vitest";
+import { parseConfig } from "../src/config.js";
+
+const origin = "https://fleet.example.com";
+const parse = (raw: unknown) => parseConfig(raw, origin);
+
+it("needs nothing when the server shares the app's address", () => {
+  expect(parse({})).toEqual({ server: origin, clientId: "olliefms-driver" });
+});
+
+it("takes every setting, and drops a slash after the server", () => {
+  expect(
+    parse({ server: "https://api.example.com/", clientId: "web", theme: "/themes/a/theme.json", scope: "x" }),
+  ).toEqual({
+    server: "https://api.example.com",
+    clientId: "web",
+    theme: `${origin}/themes/a/theme.json`,
+    scope: "x",
+  });
+});
+
+it.each([
+  [null, "one object"],
+  [[], "one object"],
+  [{ server: 4 }, '"server" must be text'],
+  [{ server: "api.example.com" }, "not a web address"],
+  [{ server: "http://api.example.com" }, "https://"],
+  [{ server: "https://api.example.com?x=1" }, "plain address"],
+  [{ theme: "https://elsewhere.example/theme.json" }, "own address"],
+])("refuses %j", (raw, reason) => {
+  expect(() => parse(raw)).toThrow(reason);
+});
+
+it("opens with a setting it doesn't know, and names it", () => {
+  expect(parse({ sever: "https://a.example" }).unknown).toEqual(["sever"]);
+});
+
+it("allows http for a server on this computer", () => {
+  expect(parse({ server: "http://localhost:3000" }).server).toBe("http://localhost:3000");
+});

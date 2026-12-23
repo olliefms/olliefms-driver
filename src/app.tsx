@@ -1,0 +1,149 @@
+import { OllieApiError, OllieAuthError } from "@olliefms/sdk";
+import {
+  QueryCache,
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import type { Me } from "./auth/session.js";
+import { AppContext, type App as Install, MeContext, useApp } from "./context.js";
+import { bringBack, keepCopy } from "./kept.js";
+import { Alerts, OpenAlert, useOpened } from "./notices/Alerts.js";
+import { AskForAlerts, useAsksForAlerts } from "./notices/AskForAlerts.js";
+import { useAlertsLive, useKeptPush } from "./notices/queries.js";
+import { outbox } from "./outbox.js";
+import { About } from "./pages/About.js";
+import { More } from "./pages/More.js";
+import { NotADriver, Notice, SignedOut } from "./pages/SignedOut.js";
+import { Unsent } from "./pages/Unsent.js";
+import { tell } from "./problem.js";
+import { sendEntry } from "./send.js";
+import { Plain, Shell } from "./shell/Shell.js";
+import { UpdateNotice } from "./shell/UpdateNotice.js";
+import { setHere } from "./time.js";
+import { Changed } from "./trips/Changed.js";
+import { Delayed } from "./trips/Delayed.js";
+import { Past } from "./trips/Past.js";
+import { StopPage } from "./trips/StopPage.js";
+import { StopTime } from "./trips/StopTime.js";
+import { Home, TripPage } from "./trips/TripPage.js";
+
+const overBecause = (e: unknown) =>
+  (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
+
+function Pages({ signInProblem }: { signInProblem?: string }) {
+  const { session } = useApp();
+  const signedIn = useSyncExternalStore(session.onChange, session.signedIn);
+  const [ended, setEnded] = useState(false);
+  const location = useLocation();
+  const here = location.pathname + location.search + location.hash;
+  const me = useQuery({
+    queryKey: ["me"],
+    enabled: signedIn,
+    queryFn: () => session.readMe(),
+    retry: false, // the SDK has already tried again
+  });
+  const over = signedIn && overBecause(me.error);
+  useEffect(() => {
+    if (!over) return;
+    setEnded(true);
+    session.forget(true);
+  }, [over, session]);
+
+  if (location.pathname === "/about") return <About />;
+  if (!signedIn || over) return <SignedOut returnTo={here} ended={ended || over} problem={signInProblem} />;
+
+  // Opens at once as the person it last knew, with signal or not. The server still checks every request.
+  const who: Me | undefined = me.data ?? session.lastMe();
+  if (!who)
+    return me.error ? (
+      <Notice title="No signal">
+        <p>{me.error.message}</p>
+        <button type="button" className="button go" onClick={() => me.refetch()}>
+          Try again
+        </button>
+      </Notice>
+    ) : (
+      <Notice title="Opening…" />
+    );
+  if (!who.driverProfileId) return <NotADriver me={who} />;
+  return <SignedIn me={who} />;
+}
+
+function SignedIn({ me }: { me: Me }) {
+  const { session } = useApp();
+  const queries = useQueryClient();
+  useEffect(() => keepCopy(queries, session.signInId), [queries, session]);
+  useEffect(() => {
+    void outbox.open(me.id, (entry) => sendEntry(session.client, queries, entry));
+    return () => void outbox.open(null);
+  }, [me.id, session, queries]);
+  useAlertsLive(me);
+  useKeptPush(me);
+  useOpened();
+  const asks = useAsksForAlerts(me);
+  // Set before anything below shows a time, and all of it anew when the person chooses another zone.
+  const zone = me.preferences?.timeZone ?? null;
+  setHere(zone);
+  if (asks.state === "wait") return <Notice title="Opening…" />;
+  if (asks.state === "ask") return <AskForAlerts me={me} publicKey={asks.key} close={asks.close} />;
+  return (
+    <MeContext value={me} key={zone}>
+      <Shell>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/trips/past" element={<Past />} />
+          <Route path="/trips/:trip" element={<TripPage />} />
+          <Route path="/trips/:trip/changes" element={<Changed />} />
+          <Route path="/trips/:trip/stops/:stop" element={<StopPage />} />
+          <Route path="/trips/:trip/stops/:stop/delayed" element={<Delayed />} />
+          <Route path="/trips/:trip/stops/:stop/arrival" element={<StopTime field="actualArrival" />} />
+          <Route path="/trips/:trip/stops/:stop/departure" element={<StopTime field="actualDeparture" />} />
+          <Route path="/alerts" element={<Alerts />} />
+          <Route path="/open" element={<OpenAlert />} />
+          <Route path="/unsent" element={<Unsent />} />
+          <Route path="/more" element={<More />} />
+          <Route path="*" element={<Plain title="Page not found" />} />
+        </Routes>
+      </Shell>
+    </MeContext>
+  );
+}
+
+export function App(props: {
+  app: Install;
+  /** What to show until the server answers, from when it last did. */
+  kept?: Parameters<typeof bringBack>[1];
+  signInProblem?: string;
+}) {
+  const { app, kept = [], signInProblem } = props;
+  const [queries] = useState(() => {
+    const made = new QueryClient({
+      defaultOptions: { queries: { staleTime: 15_000, networkMode: "always" } },
+      queryCache: new QueryCache({ onError: tell }),
+    });
+    bringBack(made, kept);
+    return made;
+  });
+  // What was read as one person must not be there for the next.
+  useEffect(
+    () =>
+      app.session.onChange(() => {
+        if (!app.session.signedIn()) queries.clear();
+      }),
+    [app, queries],
+  );
+  return (
+    <AppContext value={app}>
+      <QueryClientProvider client={queries}>
+        <BrowserRouter>
+          <Pages {...(signInProblem ? { signInProblem } : {})} />
+        </BrowserRouter>
+        <UpdateNotice />
+      </QueryClientProvider>
+    </AppContext>
+  );
+}

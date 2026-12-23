@@ -34,7 +34,7 @@ npm run build
 SERVER_DIR=../olliefms-server DATABASE_URL=postgres://… npm run e2e
 ```
 
-Use a new database for each run: what an earlier one left behind changes the sums and the lists.
+`CHROMIUM=/path/to/chrome` uses a browser you already have.
 
 `e2e/server-version` is the server commit that CI tests against.
 

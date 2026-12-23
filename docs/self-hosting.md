@@ -1,0 +1,132 @@
+# Hosting the driver app yourself
+
+The app is a set of static files. It holds no secrets: it runs on each driver's
+phone and talks to your OllieFMS server.
+
+You need a running [olliefms-server](https://github.com/olliefms/olliefms-server),
+no older than the commit in [`e2e/server-version`](../e2e/server-version), and an
+https address for the app alone, such as `https://driver.example.com`. Phones
+install the app, and show its alerts, only over https. It can't share an
+address with the office app or live in a folder.
+
+## 1. Let the server know about the app
+
+```sh
+olliefms idp client add --name "OllieFMS Driver" --public --first-party \
+  --redirect-uri https://driver.example.com/callback \
+  --post-logout-redirect-uri https://driver.example.com/
+```
+
+This prints a client id, which is `OLLIEFMS_CLIENT_ID` below. To choose the id
+yourself, use the server's `IDP_CLIENTS_FILE`; the app expects `olliefms-driver`
+when you set nothing.
+
+Add the app's address to the server's `CORS_ORIGINS`, after the ones there:
+
+```sh
+CORS_ORIGINS=https://fleet.example.com,https://driver.example.com
+```
+
+For alerts, the server needs a contact address for the phones' push services,
+and has to be able to reach them:
+
+```sh
+VAPID_SUBJECT=mailto:fleet@example.com
+```
+
+Google, Apple or Mozilla, whoever made the phone's browser, gets that address
+and carries each alert, encrypted so that only the phone can read it. See the
+server's guide, [Notifications](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/notifications-and-webhooks.md).
+
+With an outside identity provider, register the app there as a public client
+that uses the authorization code flow with PKCE and refresh tokens, with the
+same two addresses, and set `OLLIEFMS_IDENTITY_PROVIDER` below.
+
+## 2. Run the app
+
+```sh
+git clone https://github.com/olliefms/olliefms-driver.git && cd olliefms-driver
+docker build -t olliefms-driver \
+  --build-arg APP_SOURCE_URL="https://github.com/olliefms/olliefms-driver/tree/$(git rev-parse HEAD)" .
+docker run -d -p 8080:8080 -e OLLIEFMS_SERVER=https://api.example.com olliefms-driver
+```
+
+Put your reverse proxy, which holds the https certificate, in front of port 8080.
+With Apple's [`container`](https://github.com/apple/container), write `container`
+for `docker` in both commands.
+
+| Setting                      | Default               | What it does                                                                                                                                            |
+| ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OLLIEFMS_SERVER`            | the app's own address | The server's address, with `https://` and nothing after the host name                                                                                   |
+| `OLLIEFMS_CLIENT_ID`         | `olliefms-driver`     | The client id from step 1                                                                                                                               |
+| `OLLIEFMS_IDENTITY_PROVIDER` | none                  | Only for an outside identity provider: its address. If its token address is on another host, give both, separated by a space                            |
+| `OLLIEFMS_THEME`             | the built-in theme    | The path of a theme, such as `/themes/acme/theme.json`, in the office app's [format](https://github.com/olliefms/olliefms-app/blob/main/docs/themes.md) |
+| `OLLIEFMS_SCOPE`             | what a driver uses    | The scopes to ask for at sign-in, separated by spaces. Keep `openid offline_access` in it                                                               |
+| `PORT`                       | `8080`                | The port inside the container                                                                                                                           |
+
+`APP_SOURCE_URL` is a build setting. The About page links to it as the source
+code of the version you run. **If you change the app's code, the AGPL requires
+you to offer your users your changed source**, so point it at that.
+
+A theme's density and menu settings don't apply here. A theme's own icon and
+name reach an installed app through its web manifest: copy
+`public/manifest.webmanifest` and change those, because a phone needs the rest.
+
+### Without Docker
+
+Run `npm ci && npm run build` with Node 22 or newer, serve `dist/`, and replace
+`dist/config.json` with your settings:
+
+```json
+{ "server": "https://api.example.com", "clientId": "olliefms-driver" }
+```
+
+Your web server must also do what the [Caddyfile](../Caddyfile) does: answer any
+path that isn't a file with `index.html`, except under `/assets/`, `/themes/`
+and `/licenses/`; send `Cache-Control: no-cache` for everything outside
+`/assets/`, `sw.js` and `push.js` above all; and send the same
+`Content-Security-Policy`, with your server's address in `connect-src` and `img-src`.
+
+## 3. Add your drivers
+
+Each driver needs an account with the driver role, linked to their driver
+record. Do both in the office app: Settings, Users, then the driver's page under
+Fleet. Someone whose account isn't linked is told to ask the office.
+
+An owner who also drives can use the app with their own account. It asks only
+for a driver's access, so the phone never holds a sign-in to the office's records.
+
+Send drivers the app's address. It takes them through three steps:
+
+1. **Put the app on the phone.** Android offers an Install button. An iPhone has
+   none: the app shows how to use Share, then Add to Home Screen.
+2. **Sign in.** On an iPhone this has to be done in the app on the Home Screen,
+   which doesn't share Safari's sign-in.
+3. **Turn on alerts.** An iPhone shows them only for the app on the Home Screen,
+   from iOS 16.4. A driver who says no can turn them on later under More.
+
+## What to know
+
+- **No signal.** The app opens without a connection and shows the trips, stop
+  details, driver tips and alerts it last read, up to seven days old. Arrivals,
+  departures and delay reports are kept on the phone and sent when the app is
+  open and has a connection, each with the time the driver pressed the button. A
+  phone doesn't let a closed web app send them. The top of the screen says how
+  many are waiting.
+- **Corrections.** A time that reaches the server late doesn't replace one that
+  somebody entered meanwhile. The driver is told, and can send it again or drop it.
+- **Location.** The app never reads the phone's location. Automatic arrivals come
+  from the truck's tablet or telematics.
+- **Changes to a trip.** The app shows what changed since the driver last pressed
+  "Got it" on that phone. The office doesn't see that press yet.
+- **Signing out** removes everything from the phone, and warns first if something
+  isn't sent. If a sign-in ends by itself, unsent entries stay on the phone and go
+  out when the same driver signs in again.
+- **Updating.** Update the server first, then the app. Open apps offer a reload.
+
+| What you see                                     | Likely cause                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------------- |
+| "The sign-in page could not be opened"           | The server can't be reached, or the app's address isn't in `CORS_ORIGINS` |
+| The server says the redirect address isn't valid | It isn't exactly the app's address followed by `/callback`                |
+| "Your company hasn't turned phone alerts on."    | `VAPID_SUBJECT` isn't set on the server                                   |
+| "This app is for drivers"                        | The account isn't linked to a driver record                               |

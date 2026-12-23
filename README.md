@@ -7,7 +7,15 @@ that installs from the browser on Android and iPhone.
 The [office app](https://github.com/olliefms/olliefms-app) and the
 [truck's tablet app](https://github.com/olliefms/olliefms-cab) are separate.
 
-**Status:** just started.
+It shows the trip and its stops, records arrivals and departures, reports delays,
+and alerts the driver to new and changed trips. It works without signal and sends
+what was entered later. It never tracks the driver's location.
+
+**Status:** early. Scanning papers, receipts and pay come next. It hasn't been
+used on a real phone yet.
+
+- [Host it yourself](docs/self-hosting.md)
+- [Work on it](CONTRIBUTING.md)
 
 ## Licence
 

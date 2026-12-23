@@ -1,0 +1,117 @@
+import type { ReactNode } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { useEntries, useOnline, useTitle } from "../context.js";
+import { useUnread } from "../notices/queries.js";
+import { when } from "../time.js";
+import { useTrips } from "../trips/queries.js";
+import { Icon } from "../ui/Icon.js";
+import { hush, useSaid } from "./said.js";
+
+/** Whether what the driver did has reached the server, and how old what is on screen is. */
+function Net() {
+  const entries = useEntries();
+  const online = useOnline();
+  const trips = useTrips();
+  const stuck = entries.filter(({ problem }) => problem).length;
+  const waiting = entries.length - stuck;
+  const out = !online || trips.error;
+  if (stuck)
+    return (
+      <Link to="/unsent" className="net warn">
+        {stuck} not accepted
+      </Link>
+    );
+  if (waiting)
+    return (
+      <Link to="/unsent" className="net warn">
+        {waiting} waiting to send
+      </Link>
+    );
+  if (out)
+    return (
+      <span className="net warn">
+        {online ? "Can't connect" : "No signal"}
+        {trips.dataUpdatedAt > 0 && `, as of ${when(trips.dataUpdatedAt)}`}
+      </span>
+    );
+  return <span className="net">All sent</span>;
+}
+
+function Saying() {
+  const said = useSaid();
+  return (
+    <div className="said" role="status">
+      {said && (
+        <>
+          <span>{said.words}</span>
+          <button
+            type="button"
+            onClick={() => {
+              hush();
+              said.undo?.();
+            }}
+          >
+            {said.undo ? "Undo" : "OK"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const unread = useUnread();
+  const trips = useTrips();
+  const trip = trips.current;
+  const onTrip = /^\/trips\/(?!past)/.test(useLocation().pathname);
+  return (
+    <div className="shell">
+      <header>
+        <strong>
+          {trip
+            ? `Trip ${trip.tripNumber}${trip.truck ? `, truck ${trip.truck.unitNumber}` : ""}`
+            : "No trip"}
+        </strong>
+        <Net />
+      </header>
+      <main>{children}</main>
+      <Saying />
+      <nav aria-label="Main">
+        <NavLink to="/" end className={({ isActive }) => (isActive || onTrip ? "active" : "")}>
+          <Icon name="trip" />
+          Trip
+        </NavLink>
+        <NavLink to="/alerts">
+          <Icon name="alerts" />
+          <span>Alerts{unread > 0 && <b className="count">{unread > 99 ? "99+" : unread}</b>}</span>
+        </NavLink>
+        <NavLink to="/more">
+          <Icon name="more" />
+          More
+        </NavLink>
+      </nav>
+    </div>
+  );
+}
+
+/** Back to a page by name, not by history: a page opened from an alert has none. */
+export const Back = ({ to }: { to: string }) => (
+  <Link to={to} className="back">
+    <Icon name="back" size={18} />
+    Back
+  </Link>
+);
+
+export function Plain({ title, children }: { title: string; children?: ReactNode }) {
+  useTitle(title);
+  const go = useNavigate();
+  return (
+    <>
+      <h1>{title}</h1>
+      {children}
+      <button type="button" className="button" onClick={() => go("/")}>
+        Your trip
+      </button>
+    </>
+  );
+}
