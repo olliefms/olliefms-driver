@@ -2,23 +2,26 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApp, useMe } from "../context.js";
 import { InstallSteps } from "../pages/InstallSteps.js";
 import { plain } from "../problem.js";
-import { type PushState, pushKey, pushState, turnOff, turnOn } from "./push.js";
+import { keepPush, type PushState, pushKey, pushState, turnOff, turnOn, wantsPush } from "./push.js";
 
-/** Whether this phone shows alerts while the app is closed, and the server's key where it can. */
+/**
+ * Whether this phone shows alerts while the app is closed, and the server's key where it can. Read each time the app
+ * comes into view, and put right first where that needs no press.
+ */
 export function usePhoneAlerts(me: string) {
   const { client } = useApp().session;
   return useQuery({
     queryKey: ["push", me],
     staleTime: 0,
-    queryFn: async (): Promise<{ state: PushState; key: string | null }> => ({
-      state: await pushState(me),
-      key: await pushKey(client),
-    }),
+    queryFn: async (): Promise<{ state: PushState; key: string | null }> => {
+      await keepPush(client, me).catch(() => {});
+      return { state: await pushState(me), key: await pushKey(client) };
+    },
   });
 }
 
-/** Turns the phone's alerts on or off. `quiet` says nothing where there is nothing to do. */
-export function PhoneAlerts({ quiet = false }: { quiet?: boolean }) {
+/** Turns the phone's alerts on or off. `quiet` says nothing where there is nothing to do, `lost` only that they stopped. */
+export function PhoneAlerts({ quiet = false, lost = false }: { quiet?: boolean; lost?: boolean }) {
   const { client } = useApp().session;
   const me = useMe();
   const queries = useQueryClient();
@@ -31,7 +34,8 @@ export function PhoneAlerts({ quiet = false }: { quiet?: boolean }) {
     },
     onSettled: () => queries.invalidateQueries({ queryKey: ["push"] }),
   });
-  if (!data) return null;
+  const stopped = wantsPush(me.id);
+  if (!data || (lost && !stopped)) return null;
   const { state, key } = data;
   if (state === "on")
     return quiet ? null : (
@@ -60,7 +64,7 @@ export function PhoneAlerts({ quiet = false }: { quiet?: boolean }) {
     );
   return (
     <section className="card">
-      <b>This phone doesn't show alerts yet</b>
+      <b>{stopped ? "Alerts stopped on this phone" : "This phone doesn't show alerts yet"}</b>
       {state === "install" && <InstallSteps />}
       {state === "blocked" && (
         <p>They are blocked. Allow notifications for this app in your phone's settings.</p>

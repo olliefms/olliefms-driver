@@ -17,7 +17,7 @@ import { ReportPage, Reports } from "./inspect/Reports.js";
 import { bringBack, keepCopy } from "./kept.js";
 import { Alerts, OpenAlert, useOpened } from "./notices/Alerts.js";
 import { AskForAlerts, useAsksForAlerts } from "./notices/AskForAlerts.js";
-import { useAlertsLive, useKeptPush } from "./notices/queries.js";
+import { useAlertsLive } from "./notices/queries.js";
 import { outbox } from "./outbox.js";
 import { About } from "./pages/About.js";
 import { License } from "./pages/License.js";
@@ -106,7 +106,6 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
     return () => void outbox.open(null);
   }, [me.id, session, queries]);
   useAlertsLive(me);
-  useKeptPush(me);
   useOpened();
   useKeptBook(me);
   const asks = useAsksForAlerts(me);

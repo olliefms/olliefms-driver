@@ -1,4 +1,5 @@
 import { can } from "@olliefms/sdk";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Me } from "../auth/session.js";
 import { useApp } from "../context.js";
@@ -33,6 +34,7 @@ export function useAsksForAlerts(me: Me): { state: "wait" | "ask" | "no"; key: s
 /** The last step of a first sign-in. The phone's own question can be asked only once, so this comes before it. */
 export function AskForAlerts({ me, publicKey, close }: { me: Me; publicKey: string; close: () => void }) {
   const { client } = useApp().session;
+  const queries = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   return (
@@ -51,6 +53,8 @@ export function AskForAlerts({ me, publicKey, close }: { me: Me; publicKey: stri
           setBusy(true);
           try {
             await turnOn(client, me.id, publicKey);
+            // Or the first page says that they stopped.
+            await queries.invalidateQueries({ queryKey: ["push"] });
             close();
           } catch (e) {
             setProblem(plain(e, "This phone's push service didn't answer."));

@@ -5,7 +5,7 @@ import type { Me } from "../auth/session.js";
 import { useApp, useMe } from "../context.js";
 import { MINUTE } from "../time.js";
 import type { Notice } from "./model.js";
-import { keepPush } from "./push.js";
+import { closeShown } from "./push.js";
 
 const MOST = 50;
 
@@ -34,6 +34,7 @@ export function useMarkRead() {
     },
     onMutate: (which) => {
       const now = new Date().toISOString();
+      void closeShown((id) => ("id" in which ? id === which.id : id <= which.upTo));
       queries.setQueryData<Notice[]>(["notices", "list"], (was) =>
         was?.map((one) =>
           !one.readAt && ("id" in which ? one.id === which.id : one.id <= which.upTo)
@@ -92,13 +93,4 @@ export function useAlertsLive(me: Me) {
       removeEventListener("online", back);
     };
   }, [allowed, session, queries]);
-}
-
-/** Puts the phone's own alerts right at each opening. */
-export function useKeptPush(me: Me) {
-  const { client } = useApp().session;
-  const allowed = can(me, "push.subscribe");
-  useEffect(() => {
-    if (allowed) keepPush(client, me.id).catch(() => {});
-  }, [allowed, client, me.id]);
 }

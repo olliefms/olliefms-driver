@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { Me } from "../auth/session.js";
 import { useApp, useTitle } from "../context.js";
 import { phone, useInstallState } from "../install.js";
+import { dropPush } from "../notices/push.js";
 import { outbox } from "../outbox.js";
 import { plain } from "../problem.js";
 import { InstallSteps } from "./InstallSteps.js";
@@ -74,6 +75,8 @@ export function NotADriver({ me }: { me: Me }) {
   const [waiting, setWaiting] = useState(0);
   useEffect(() => {
     void outbox.count(me.id).then(setWaiting);
+    // Whoever drove with this phone before gets no alerts on it now.
+    void dropPush();
   }, [me.id]);
   return (
     <Notice title="This app is for drivers">

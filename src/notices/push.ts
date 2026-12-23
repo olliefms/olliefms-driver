@@ -9,6 +9,15 @@ export const PUSH_KEY = "olliefms-driver.push";
 /** Who was asked about them here, once. After that the choice is under Alerts and More. */
 export const ASKED_KEY = "olliefms-driver.asked-alerts";
 
+/** The last alert this person dealt with on this phone: "person id". Later ones come up over the menu. */
+export const NOTED_KEY = "olliefms-driver.noted-alert";
+
+export function noted(me: string): number | undefined {
+  const [who, id] = localStorage.getItem(NOTED_KEY)?.split(" ") ?? [];
+  return who === me ? Number(id) || 0 : undefined;
+}
+export const setNoted = (me: string, id: number) => localStorage.setItem(NOTED_KEY, `${me} ${id}`);
+
 export type PushState =
   | "on"
   | "off"
@@ -73,15 +82,24 @@ async function subscribe(client: OllieClient, key: string) {
   }
 }
 
+/** One at a time, in every window of the app: none may undo what another has half done. */
+const alone = <T>(work: () => Promise<T>): Promise<T> =>
+  navigator.locks ? navigator.locks.request("olliefms-driver.push", work) : work();
+
+/** Whether this person wanted them here, which they may have lost since. */
+export const wantsPush = (me: string) => localStorage.getItem(PUSH_KEY) === me;
+
 /** Turns them on here. The browser asks the person first, which it allows only right after a press. */
 export async function turnOn(client: OllieClient, me: string, key: string): Promise<PushState> {
   const answer = await Notification.requestPermission();
   if (answer !== "granted") return answer === "denied" ? "blocked" : "off";
-  const old = await held();
-  if (old && !madeWith(old, key)) await old.unsubscribe();
-  await subscribe(client, key);
-  localStorage.setItem(PUSH_KEY, me);
-  return "on";
+  return alone(async (): Promise<PushState> => {
+    const old = await held();
+    if (old && !madeWith(old, key)) await old.unsubscribe();
+    await subscribe(client, key);
+    localStorage.setItem(PUSH_KEY, me);
+    return "on";
+  });
 }
 
 export async function turnOff(client: OllieClient) {
@@ -90,8 +108,8 @@ export async function turnOff(client: OllieClient) {
 }
 
 /** Stops them here. Without the server it still works: the push service then tells it that this browser is gone. */
-export async function dropPush(client?: OllieClient) {
-  try {
+export const dropPush = (client?: OllieClient): Promise<void> => {
+  const work = alone(async () => {
     const subscription = await held();
     if (!subscription) return;
     const { endpoint } = subscription;
@@ -99,8 +117,18 @@ export async function dropPush(client?: OllieClient) {
     if (!client) return;
     const mine = (await client.push.list()).items.find((item) => item.endpoint === endpoint);
     if (mine) await client.push.unsubscribe(mine.id);
+  });
+  // Signing out must not wait on this.
+  return Promise.race([work.catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, 8_000))]);
+};
+
+/** Takes the phone's own copy of an alert away once it was dealt with in the app. */
+export async function closeShown(dealt: (id: number) => boolean) {
+  try {
+    for (const shown of (await (await registration())?.getNotifications?.()) ?? [])
+      if (dealt(Number(shown.data?.id))) shown.close();
   } catch {
-    // Signing out must not wait on this.
+    // It stays until it is swiped away.
   }
 }
 
@@ -114,32 +142,30 @@ export async function clearShown() {
   }
 }
 
-/** At each opening: puts right what the browser, the server or another person changed since. */
-export async function keepPush(client: OllieClient, me: string) {
-  const wanted = localStorage.getItem(PUSH_KEY);
-  const subscription = await held();
-  if (wanted !== me) {
-    if (wanted) {
-      localStorage.removeItem(PUSH_KEY);
-      await clearShown();
+/** Whenever the app comes into view: puts right what the browser, the server or another person changed since. */
+export const keepPush = (client: OllieClient, me: string) =>
+  alone(async () => {
+    const wanted = localStorage.getItem(PUSH_KEY);
+    const subscription = await held();
+    if (wanted !== me) {
+      if (wanted) {
+        localStorage.removeItem(PUSH_KEY);
+        await clearShown();
+      }
+      await subscription?.unsubscribe();
+      return;
     }
+    if (!(await registration()) || Notification.permission !== "granted") return;
+    const key = await pushKey(client);
+    if (!key) return;
+    if (subscription && madeWith(subscription, key)) {
+      const { items } = await client.push.list();
+      if (items.some(({ endpoint }) => endpoint === subscription.endpoint)) return;
+    }
+    // The server drops an address that the push service calls dead. The driver still wants them, so: a new one.
     await subscription?.unsubscribe();
-    return;
-  }
-  if (!(await registration()) || Notification.permission !== "granted") return;
-  const key = await pushKey(client);
-  if (!key) return;
-  if (subscription && madeWith(subscription, key)) {
-    const { items } = await client.push.list();
-    if (items.some(({ endpoint }) => endpoint === subscription.endpoint)) return;
-    // Taken off the list from another device: this one was to stop.
-    localStorage.removeItem(PUSH_KEY);
-    await subscription.unsubscribe();
-    return;
-  }
-  await subscription?.unsubscribe();
-  await subscribe(client, key);
-}
+    await subscribe(client, key);
+  });
 
 /** "Chrome on Windows", from what a browser says of itself. */
 export function deviceName(agent: string | null): string {

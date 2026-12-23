@@ -50,6 +50,48 @@ test("the first sign-in asks once to show alerts on the phone", async ({ page, c
   await expect(page.getByRole("button", { name: "Turn on alerts" })).toBeVisible();
 });
 
+test("alerts that the server dropped come back, and the first page says when they can't", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["notifications"], { origin: APP });
+  await page.addInitScript(standIn);
+  const world = await driverWithTrip();
+  await signIn(page, world.username, { asked: true });
+  await page.getByRole("button", { name: "Turn on alerts" }).click();
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  const stopped = page.getByText("Alerts stopped on this phone");
+  await expect(stopped).toBeHidden();
+
+  const known = (drop = false) =>
+    page.evaluate(
+      async ([server, drop]) => {
+        const key = Object.keys(localStorage).find((one) => one.startsWith("olliefms-driver.tokens"));
+        const { access_token } = JSON.parse(localStorage.getItem(key ?? "") ?? "");
+        const ask = (path: string, method = "GET") =>
+          fetch(`${server}/v1/push/subscriptions${path}`, {
+            method,
+            headers: { authorization: `Bearer ${access_token}` },
+          });
+        const { items } = await (await ask("")).json();
+        if (drop) await ask(`/${items[0].id}`, "DELETE");
+        return items.map(({ endpoint }: { endpoint: string }) => endpoint);
+      },
+      [SERVER, drop] as const,
+    );
+  const [first] = await known(true);
+  expect(await known()).toEqual([]);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+  await expect.poll(async () => (await known()).length).toBe(1);
+  expect(await known()).not.toEqual([first]);
+  await expect(stopped).toBeHidden();
+
+  await context.clearPermissions();
+  await page.evaluate(() => sessionStorage.removeItem("stand-in"));
+  await page.reload();
+  await expect(stopped).toBeVisible();
+});
+
 test("the installed service worker shows a push and opens its trip", async ({ page, context }) => {
   await context.grantPermissions(["notifications"], { origin: APP });
   const world = await driverWithTrip();
@@ -179,4 +221,40 @@ test("the app wears the company's color and logo", async ({ page }) => {
     await office("PATCH", "system/brand", { mainColor: null });
     await office("DELETE", "system/brand/logo");
   }
+});
+
+test("a new alert comes up in the open app, once, and leads to its trip", async ({ page, context }) => {
+  await context.grantPermissions(["notifications"], { origin: APP });
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  const strip = page.locator(".arrived");
+  await expect(strip).toBeEmpty();
+
+  const { trip, tag } = world;
+  await office("PATCH", `trips/${trip.id}`, { notes: "Bring straps." });
+  await expect(strip).toContainText(`T-${tag} changed`, { timeout: 15_000 });
+  // The phone's own copies, one of them of a later alert.
+  const shown = () =>
+    page.evaluate(async () => {
+      const worker = await navigator.serviceWorker.ready;
+      return (await worker.getNotifications()).map(({ data }) => data.id);
+    });
+  await page.evaluate(async () => {
+    const worker = await navigator.serviceWorker.ready;
+    for (const id of [1, 1e12]) await worker.showNotification("Copy", { tag: `${id}`, data: { id } });
+  });
+  await expect.poll(shown).toHaveLength(2);
+  await strip.getByRole("button", { name: "Close" }).click();
+  await expect(strip).toBeEmpty();
+  await expect.poll(shown).toEqual([1e12]);
+  await page.reload();
+  await expect(page.getByRole("link", { name: /^Alerts/ })).toContainText("1");
+  await expect(strip).toBeEmpty();
+
+  await office("PATCH", `trips/${trip.id}`, { notes: "Bring chains." });
+  await strip.getByRole("link", { name: `T-${tag} changed` }).click({ timeout: 15_000 });
+  await expect(page).toHaveURL(`${APP}/trips/${trip.id}`);
+  await expect(strip).toBeEmpty();
+  await expect(page.getByRole("link", { name: /^Alerts/ })).toContainText("1");
 });

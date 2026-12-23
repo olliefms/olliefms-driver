@@ -2,6 +2,7 @@ import { can } from "@olliefms/sdk";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { useEntries, useMe, useOnline, useTitle } from "../context.js";
+import { Arrived } from "../notices/Arrived.js";
 import { useUnread } from "../notices/queries.js";
 import { outbox } from "../outbox.js";
 import { when } from "../time.js";
@@ -93,6 +94,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main ref={main} tabIndex={-1}>
         {children}
       </main>
+      <Arrived />
       <Saying />
       <nav aria-label="Main">
         <NavLink to="/" end className={({ isActive }) => (isActive || onTrip ? "active" : "")}>
