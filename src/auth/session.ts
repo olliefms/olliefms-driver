@@ -15,7 +15,7 @@ import type { AppConfig } from "../config.js";
 import { forgetKept } from "../kept.js";
 import { ASKED_KEY, clearShown, dropPush, PUSH_KEY } from "../notices/push.js";
 import { outbox } from "../outbox.js";
-import { clearDrafts } from "../scan/draft.js";
+import { clearDraft } from "../scan/draft.js";
 import { SEEN_BY_KEY, SEEN_KEY } from "../trips/seen.js";
 
 export type Me = Result<"me.get">;
@@ -117,7 +117,9 @@ export function createSession(config: AppConfig): Session {
   const requestKey = `olliefms-driver.sign-in:${scope}`;
   const store = browserTokenStore(tokenKey);
   const auth = refreshingToken({ ...app, store });
-  const client = createClient({ baseUrl: config.server, auth });
+  // A browser keeps what the server allows it to, such as a photo of a receipt, past a sign-out.
+  const unkept: typeof fetch = (input, init) => fetch(input, { ...init, cache: "no-store" });
+  const client = createClient({ baseUrl: config.server, auth, fetch: unkept });
   const redirectUri = `${location.origin}${CALLBACK_PATH}`;
   const listeners = new Set<() => void>();
   const signedIn = () => localStorage.getItem(tokenKey) !== null;
@@ -159,7 +161,7 @@ export function createSession(config: AppConfig): Session {
         if (signInId() !== mine) throw new OllieAuthError("This sign-in has ended");
         return found;
       };
-      return createClient({ baseUrl: config.server, auth: { ...auth, getToken: token } });
+      return createClient({ baseUrl: config.server, auth: { ...auth, getToken: token }, fetch: unkept });
     },
     signedIn,
     signInId,
@@ -183,6 +185,7 @@ export function createSession(config: AppConfig): Session {
       return safePath(returnTo);
     },
     async signOut() {
+      const who = this.lastMe()?.id;
       // The server signs out without asking only on a fresh ID token, which a renewal
       // brings. It also shows the server is there before anything is thrown away.
       try {
@@ -204,12 +207,13 @@ export function createSession(config: AppConfig): Session {
       clearSeen();
       localStorage.removeItem(PUSH_KEY);
       localStorage.removeItem(ASKED_KEY);
-      await outbox.clear();
-      await clearDrafts();
+      await outbox.clear(who);
+      await clearDraft(who);
       await forgetKept();
       location.assign(next ?? "/");
     },
     forget(ended = false) {
+      const who = this.lastMe()?.id;
       clear();
       void dropPush();
       void clearShown();
@@ -219,8 +223,8 @@ export function createSession(config: AppConfig): Session {
         localStorage.removeItem(PUSH_KEY);
         localStorage.removeItem(ASKED_KEY);
         // Where it ended by itself, what waits is sent when the same person is back.
-        void outbox.clear();
-        void clearDrafts();
+        void outbox.clear(who);
+        void clearDraft(who);
       }
       changed();
     },

@@ -1,4 +1,4 @@
-import type { PaperType, Receipt } from "../outbox.js";
+import type { Paper, PaperType, Receipt } from "../outbox.js";
 import type { Stop, Trip } from "../trips/model.js";
 import { isUnderWay, running } from "../trips/model.js";
 
@@ -40,6 +40,13 @@ export function paperOf(kind: Kind, category: Category): { type: PaperType; labe
   return { type: kind, label: KINDS.find(([value]) => value === kind)?.[1] ?? "" };
 }
 
+/** Back from what was sent to what the driver chose. */
+export function kindOfPaper({ type, receipt }: Paper): Kind {
+  if (receipt)
+    return receipt.category === "lumper" || receipt.category === "fuel" ? receipt.category : "receipt";
+  return KINDS.find(([value]) => value === type)?.[0] ?? "other";
+}
+
 const NAMES: Record<string, string> = {
   pod: "POD",
   bol: "BOL",
@@ -75,4 +82,11 @@ export function likelyKind(place: Place | undefined): Kind {
   if (!place) return "receipt";
   if (place.stop.type === "delivery") return "pod";
   return place.stop.type === "fuel" ? "fuel" : "bol";
+}
+
+/** The stop a kind of paper is most likely from: a POD photographed before pressing Arrive is no pickup's. */
+export function placeFor(kind: Kind, guess: Place | undefined, all: Place[]): Place | undefined {
+  if (kind !== "pod" || !guess || guess.stop.type !== "pickup") return guess;
+  const stops = all.filter(({ trip }) => trip.id === guess.trip.id);
+  return stops.slice(stops.indexOf(guess)).find(({ stop }) => stop.type === "delivery") ?? guess;
 }

@@ -38,6 +38,15 @@ test("a POD is photographed, filed to the stop the driver is at, and can be take
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("link", { name: /^POD.*2 pages/ }).click(SOON);
   await expect(page.getByRole("img", { name: "Page 2" })).toBeVisible();
+  // A browser keeps what it was allowed to, past a sign-out.
+  const cached = await page.evaluate(async () => {
+    const [last] = performance.getEntriesByType("resource").filter(({ name }) => name.endsWith("/content"));
+    return fetch(last?.name ?? "", { cache: "only-if-cached", mode: "same-origin" }).then(
+      () => true,
+      () => fetch(last?.name ?? "", { cache: "force-cache" }).then(({ ok }) => ok),
+    );
+  });
+  expect(cached).toBe(false);
   const [stop] = (await world.read()).stops;
   const { items } = await office("GET", `documents?tripStopId=${stop.id}`);
   expect(items).toMatchObject([{ type: "pod", notes: "2 cases short" }]);
@@ -147,4 +156,53 @@ test("a statement shows what was paid and for what, and comes as a PDF", async (
   );
   expect(kept).toContain("trips");
   expect(kept).not.toMatch(/Net pay|netPay|Safety bonus/);
+});
+
+test("a receipt whose photos are turned down can be put right, and is asked for once", async ({ page }) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  let refuse = true;
+  await page.route("**/v1/documents", (route) =>
+    refuse && route.request().method() === "POST"
+      ? route.fulfill({
+          status: 413,
+          contentType: "application/problem+json",
+          headers: { "access-control-allow-origin": "*" },
+          body: JSON.stringify({
+            type: "x",
+            title: "Too large",
+            status: 413,
+            detail: "The upload is too large",
+          }),
+        })
+      : route.continue(),
+  );
+  await page.getByRole("link", { name: "Scan" }).click();
+  await photograph(page);
+  await page.getByRole("radio", { name: "Lumper" }).check();
+  await page.getByLabel("Amount").fill("145");
+  await page.getByRole("radio", { name: "Company", exact: true }).check();
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("link", { name: "1 not accepted" }).click(SOON);
+  await expect(page.getByText("The upload is too large.")).toBeVisible();
+  const find = async () => (await office("GET", `expenses?driverId=${world.driver.id}`)).items;
+  expect(await find()).toHaveLength(1);
+  refuse = false;
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.getByLabel("Amount")).toHaveValue("145.00");
+  expect(await find()).toHaveLength(0);
+  await page.getByLabel("Amount").fill("154");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect.poll(async () => (await find())[0]?.documentIds.length, SOON).toBe(1);
+  expect(await find()).toMatchObject([{ amount: 154, category: "lumper", tripId: world.trip.id }]);
+});
+
+test("photos go on being added while the driver looks at another page", async ({ page }) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await page.getByRole("link", { name: "Scan" }).click();
+  await page.getByLabel(/^Choose from phone/).setInputFiles(Array(6).fill("public/icon-512.png"));
+  await page.getByRole("link", { name: "More" }).click();
+  await page.getByRole("link", { name: "Scan" }).click();
+  await expect(page.getByRole("img", { name: /^Page/ })).toHaveCount(6);
 });

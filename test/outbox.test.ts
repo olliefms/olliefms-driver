@@ -17,7 +17,7 @@ function shelf(): Shelf & { rows: Map<string, Entry>; full: boolean } {
     },
     async remove(id) {
       photos.delete(id);
-      rows.delete(id);
+      return rows.delete(id);
     },
   };
 }
@@ -214,6 +214,7 @@ it("goes on from where a half done one was, under a new key, and forgets the pho
   ]);
   expect(seen[0]?.[2]).not.toBe(seen[1]?.[2]);
   expect(await kept.pages(id)).toBeUndefined();
+  expect(box.entries()).toEqual([]);
 });
 
 it("sends photos the browser had no room for", async () => {
@@ -229,4 +230,88 @@ it("sends photos the browser had no room for", async () => {
   await settle();
   expect(how).toHaveBeenCalledOnce();
   expect(box.entries()).toEqual([]);
+});
+
+it("goes on when the phone fills up half way, and asks for nothing twice", async () => {
+  const kept = shelf();
+  const box = createOutbox(kept);
+  const steps: string[] = [];
+  await box.open("dale", async ({ what }) => {
+    steps.push(what.kind === "paper" && what.uploaded ? "last" : "first");
+    if (steps.length > 5) throw new Error("around and around");
+    kept.full = true;
+    return what.kind === "paper" && !what.uploaded
+      ? { next: { ...what, uploaded: true } }
+      : { refused: "No." };
+  });
+  await box.add(pod, photo);
+  await settle();
+  expect(steps).toEqual(["first", "last"]);
+  expect(box.entries()).toMatchObject([{ problem: "No." }]);
+  // Once there is room it is written down, without having to go anywhere.
+  kept.full = false;
+  const safe = box.safe(box.entries()[0]?.id ?? "");
+  await box.flush();
+  await safe;
+  expect([...kept.rows.values()]).toMatchObject([{ problem: "No." }]);
+});
+
+it("does not send again what is done but won't come off the shelf", async () => {
+  const kept = shelf();
+  kept.remove = async () => false;
+  const box = createOutbox(kept);
+  const how = vi.fn(async (): Promise<Outcome> => "done");
+  await box.open("dale", how);
+  await box.add(arrival("a"));
+  await settle();
+  await box.flush();
+  expect(how).toHaveBeenCalledOnce();
+  expect(box.entries()).toEqual([]);
+});
+
+it("still shows what waits when the browser's database doesn't answer", async () => {
+  const kept = shelf();
+  const box = createOutbox(kept);
+  await box.open("dale", async () => "later");
+  await box.add(arrival("a"));
+  await settle();
+  kept.all = async () => undefined;
+  await box.flush();
+  expect(box.entries()).toHaveLength(1);
+});
+
+it("tries the next paper when one can't go", async () => {
+  const box = createOutbox(shelf());
+  const sent: string[] = [];
+  await box.open("dale", async ({ stop }) => {
+    sent.push(stop);
+    return stop === "a" ? "later" : "done";
+  });
+  await box.add(pod, photo);
+  await box.add({ ...pod, stop: "b" }, photo);
+  await settle();
+  expect(sent).toContain("b");
+  expect(box.entries().map(({ stop }) => stop)).toEqual(["a"]);
+});
+
+it("clears one person's entries, also when they can't be shown, and leaves the next one's", async () => {
+  const kept = shelf();
+  const box = createOutbox(kept);
+  for (const who of ["dale", "priya"]) {
+    await box.open(who, async () => "later");
+    await box.add(pod, photo);
+  }
+  await box.open(null);
+  expect(await box.count("dale")).toBe(1);
+  await box.clear("dale");
+  expect([...kept.rows.values()].map(({ owner }) => owner)).toEqual(["priya"]);
+});
+
+it("asks again only for one that was refused", async () => {
+  const box = createOutbox(shelf());
+  await box.open("dale", async () => "later");
+  const { id, key } = await box.add(arrival("a"));
+  await settle();
+  await box.retry(id);
+  expect(box.entries()[0]).toMatchObject({ key, tried: true });
 });

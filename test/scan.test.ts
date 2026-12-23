@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { pageOf } from "../src/notices/model.js";
 import { type Expense, verdict } from "../src/pay/model.js";
-import { likely, likelyKind, places } from "../src/scan/kinds.js";
-import { amountOf, money } from "../src/ui/money.js";
+import { likely, likelyKind, placeFor, places } from "../src/scan/kinds.js";
+import { amountOf, gallonsOf, money } from "../src/ui/money.js";
 import { stop, trip } from "./trips.js";
 
 const T = (hour: number) => new Date(Date.UTC(2026, 11, 23, hour)).toISOString();
@@ -13,6 +13,9 @@ it("guesses the stop the driver is at or was at last, and its paper", () => {
   expect(likely(places(trip([stop("x")]), undefined))?.stop.id).toBe("x");
   const rolling = likely(places(trip([pickup, delivery]), undefined));
   expect([rolling?.stop.id, likelyKind(rolling)]).toEqual(["a", "bol"]);
+  // A POD photographed at the dock before pressing Arrive.
+  const both = places(trip([pickup, delivery]), undefined);
+  expect(placeFor("pod", both[0], both)?.stop.id).toBe("b");
   const there = likely(places(trip([pickup, { ...delivery, actualArrival: T(5) }]), undefined));
   expect([there?.stop.id, likelyKind(there)]).toEqual(["b", "pod"]);
   // The next trip is sent out the moment the last one ends, and the POD is still in the driver's hand.
@@ -23,7 +26,9 @@ it("guesses the stop the driver is at or was at last, and its paper", () => {
 
 it("reads amounts as people type them, and nothing else", () => {
   expect(["145", "$1,234.50", ".5", "12."].map(amountOf)).toEqual([145, 1234.5, 0.5, 12]);
-  for (const typed of ["", "0", "-5", "1.234", "12a", "1e3"]) expect(amountOf(typed)).toBeUndefined();
+  for (const typed of ["", "0", "-5", "1.234", "12a", "1e3", "1000001"])
+    expect(amountOf(typed)).toBeUndefined();
+  expect(gallonsOf("100.234")).toBe(100.234);
   expect(money(-20)).toBe("−$20.00");
 });
 

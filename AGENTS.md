@@ -42,6 +42,8 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - The server takes no driver's paper that belongs to nothing: link it to a stop, or enter the receipt first.
 - **No money is kept on the phone** but in a receipt that isn't sent yet, and nothing read as one person stays for the next: add new keys to `clear()` in
   `session.ts`. The two that outlast a sign-in that ended by itself, the outbox and `seen.ts`, know whose they are.
+- **Nothing the server sends stays in the browser's own cache:** both clients in `session.ts` fetch with `no-store`.
+- What can't be undone goes behind `ui/Sure.tsx`, which a double tap can't get through.
 - **Every server call goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
   it; then set `e2e/server-version` to the commit in its `spec/server.json`.
 - **No inline scripts or styles, and no other hosts:** the policy in the `Caddyfile` refuses them.

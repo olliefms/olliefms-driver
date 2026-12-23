@@ -117,11 +117,13 @@ Send drivers the app's address. It takes them through three steps:
   has been sent.
 - **Papers.** Photos are made smaller on the phone, to at most 2,200 pixels a side,
   usually well under 1 MB a page. PDFs chosen from the phone go as they are. The server's
-  `DOCUMENT_MAX_MB` limits one paper with all its pages, and a reverse proxy in
+  `DOCUMENT_MAX_MB` limits one paper with all its pages (the app itself stops at
+  25 MB and 50 pages), and a reverse proxy in
   front of the server has to let that much through. Papers not sent yet are kept
   on the phone with the other entries. A driver can remove a paper for a day.
-- **Receipts** become expenses for the office to review. The server finds the trip
-  and the truck by the time of entry. The office's decision comes back as an alert, and
+- **Receipts** become expenses for the office to review. The server finds the truck and
+  the trip by the time of entry. It finds neither for a receipt with an earlier date,
+  and a lumper receipt goes to the trip of the stop the driver chose. The office's decision comes back as an alert, and
   the driver can send a rejected one again with a better photo or another amount.
 - **Corrections.** A time that reaches the server late doesn't replace one that
   somebody entered meanwhile. The driver is told, and can send it again or drop it.

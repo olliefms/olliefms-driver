@@ -5,12 +5,13 @@ import { useNavigate, useParams } from "react-router";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
 import { outbox, type Pages } from "../outbox.js";
 import { plain } from "../problem.js";
-import { PageShots } from "../scan/PageShots.js";
+import { PageShots, tooMuch } from "../scan/PageShots.js";
 import { PaperPages } from "../scan/PaperPage.js";
-import { problemWith } from "../scan/Scan.js";
+import { amountProblem } from "../scan/Scan.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { say } from "../shell/said.js";
 import { amountOf, money } from "../ui/money.js";
+import { Sure } from "../ui/Sure.js";
 import { useUnsaved } from "../ui/unsaved.js";
 import { categoryOf, dated, type Expense, verdict } from "./model.js";
 
@@ -25,7 +26,8 @@ export function ReceiptPage() {
     queryFn: () => client.expenses.get(id),
     retry: false,
   });
-  const back = useEntries().some(({ what }) => what.kind === "paper" && !!what.again && what.expense === id);
+  const waiting = useEntries().find(({ what }) => what.kind === "paper" && what.expense === id)?.what;
+  const back = waiting?.kind === "paper" && !!waiting.again;
   useTitle("Receipt");
   if (!data) return error ? <Plain title="Can't open this receipt">{<p>{error.message}</p>}</Plain> : null;
   const { says, tone } = verdict(data);
@@ -54,9 +56,11 @@ export function ReceiptPage() {
       {data.documentIds.map((paper) => (
         <PaperPages key={paper} id={paper} />
       ))}
-      {data.status === "submitted" && !data.review && !data.resubmission && data.submittedBy === me.id && (
-        <Withdraw id={id} />
-      )}
+      {!waiting &&
+        data.status === "submitted" &&
+        !data.review &&
+        !data.resubmission &&
+        data.submittedBy === me.id && <Withdraw id={id} />}
     </>
   );
 }
@@ -70,7 +74,7 @@ function Again({ data }: { data: Expense }) {
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
   const pressed = useRef(false);
-  const problem = problemWith("the amount", amount, true);
+  const problem = tooMuch(pages) ?? amountProblem(amount);
   const changed = amountOf(amount) !== data.amount;
   useUnsaved(changed || !!note || pages.length > 0);
   return (
@@ -127,7 +131,6 @@ function Withdraw({ id }: { id: string }) {
   const { client } = useApp().session;
   const queries = useQueryClient();
   const go = useNavigate();
-  const [asks, setAsks] = useState(false);
   const remove = useMutation({
     networkMode: "always",
     mutationFn: () => client.expenses.delete(id),
@@ -136,22 +139,9 @@ function Withdraw({ id }: { id: string }) {
       go(LIST);
     },
   });
-  if (!asks)
-    return (
-      <button type="button" className="button" onClick={() => setAsks(true)}>
-        Delete this receipt
-      </button>
-    );
   return (
     <>
-      <div className="two">
-        <button type="button" className="button" onClick={() => setAsks(false)}>
-          Keep
-        </button>
-        <button type="button" className="button" disabled={remove.isPending} onClick={() => remove.mutate()}>
-          Delete
-        </button>
-      </div>
+      <Sure ask="Delete this receipt" act="Delete" busy={remove.isPending} go={() => remove.mutate()} />
       {remove.error && (
         <p className="warn box" role="alert">
           {plain(remove.error)}

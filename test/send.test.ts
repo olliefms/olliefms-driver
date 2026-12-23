@@ -110,6 +110,7 @@ const receipt: Paper = {
     vendor: "Loves",
     on: null,
     gallons: 100,
+    fuel: "def",
     state: "TN",
   },
 };
@@ -136,7 +137,7 @@ it("enters a receipt, then files its paper with it", async () => {
   const queries = new QueryClient();
   const half = await sendEntry(client, queries, paper(receipt), photos);
   expect(expenses.create).toHaveBeenCalledWith(
-    expect.objectContaining({ amount: 412.6, quantity: 100, jurisdiction: "TN" }),
+    expect.objectContaining({ amount: 412.6, quantity: 100, fuelType: "def", jurisdiction: "TN" }),
     { idempotencyKey: "k" },
   );
   expect(half).toEqual({ next: { ...receipt, expense: "e" } });
@@ -165,6 +166,12 @@ it("does not ask for the same money twice, days later", async () => {
     next: { ...receipt, expense: "mine" },
   });
   expect(expenses.create).not.toHaveBeenCalled();
+});
+
+it("puts a lumper on the trip whose stop was chosen, not the one that has begun since", async () => {
+  const { client, expenses } = office();
+  await sendEntry(client, new QueryClient(), entry({ what: receipt }), photos);
+  expect(expenses.create).toHaveBeenCalledWith(expect.objectContaining({ tripId: "t" }), expect.anything());
 });
 
 it("files a POD to its stop, and says when its photos are gone", async () => {
@@ -203,4 +210,8 @@ it("sends a rejected receipt back, as it was or with another amount, once", asyn
   const sent = office({ get: async () => ({ status: "submitted" }) });
   expect(await sendEntry(sent.client, new QueryClient(), paper(again(null)))).toBe("done");
   expect(sent.expenses.resubmit).not.toHaveBeenCalled();
+  const decided = office({ get: async () => ({ status: "approved" }) });
+  expect(await sendEntry(decided.client, new QueryClient(), paper(again(20)))).toEqual({
+    refused: expect.stringContaining("decided"),
+  });
 });

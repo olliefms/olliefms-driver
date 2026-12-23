@@ -23,17 +23,22 @@ export async function store<T>(
       opening.onerror = () => reject(opening.error);
       opening.onsuccess = () => {
         const db = opening.result;
-        const doing = db.transaction(names, mode);
-        const [first, other] = [names].flat() as [Store, Store?];
-        const asked = act(doing.objectStore(first), doing.objectStore(other ?? first));
-        doing.oncomplete = () => {
+        try {
+          const doing = db.transaction(names, mode);
+          const [first, other] = [names].flat() as [Store, Store?];
+          const asked = act(doing.objectStore(first), doing.objectStore(other ?? first));
+          doing.oncomplete = () => {
+            db.close();
+            resolve({ result: asked.result });
+          };
+          doing.onabort = () => {
+            db.close();
+            reject(doing.error);
+          };
+        } catch (e) {
           db.close();
-          resolve({ result: asked.result });
-        };
-        doing.onabort = () => {
-          db.close();
-          reject(doing.error);
-        };
+          reject(e);
+        }
       };
     });
   } catch {

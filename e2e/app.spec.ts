@@ -129,7 +129,7 @@ test("signing out says what would be lost, and leaves nothing for the next perso
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await page.getByRole("link", { name: "More" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByText("1 entry isn't sent yet.")).toBeVisible();
+  await expect(page.getByText("2 entries aren't sent yet.")).toBeVisible();
   await page.getByRole("button", { name: "Sign out anyway" }).click();
   await expect(page.getByRole("button", { name: /^Sign in/ })).toBeVisible();
   const left = await page.evaluate(async () => {

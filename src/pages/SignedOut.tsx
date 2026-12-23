@@ -1,8 +1,9 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Me } from "../auth/session.js";
 import { useApp, useTitle } from "../context.js";
 import { phone, useInstallState } from "../install.js";
+import { outbox } from "../outbox.js";
 import { plain } from "../problem.js";
 import { InstallSteps } from "./InstallSteps.js";
 
@@ -70,11 +71,21 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem?: s
 
 export function NotADriver({ me }: { me: Me }) {
   const { session } = useApp();
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    void outbox.count(me.id).then(setWaiting);
+  }, [me.id]);
   return (
     <Notice title="This app is for drivers">
       <p>
         {me.displayName} isn't linked to a driver. Ask your office to link your account, then sign in again.
       </p>
+      {waiting > 0 && (
+        <p className="warn box">
+          {waiting} {waiting === 1 ? "entry isn't" : "entries aren't"} sent yet. Signing out deletes{" "}
+          {waiting === 1 ? "it" : "them"}.
+        </p>
+      )}
       <button
         type="button"
         className="button"

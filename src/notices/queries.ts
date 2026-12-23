@@ -15,7 +15,7 @@ export function useAlerts() {
   return useQuery({
     queryKey: ["notices", "list"],
     enabled: allowed,
-    refetchInterval: 5 * MINUTE,
+    refetchInterval: MINUTE,
     queryFn: async () => (await client.notifications.list({ order: "newest", limit: MOST })).items,
   });
 }
@@ -77,11 +77,19 @@ export function useAlertsLive(me: Me) {
     };
     if (document.visibilityState === "visible") start();
     document.addEventListener("visibilitychange", turn);
-    addEventListener("online", read);
+    // One begun or broken without signal waits long before it tries again.
+    const back = () => {
+      if (document.visibilityState === "visible") {
+        stopped.abort();
+        start();
+      }
+      read();
+    };
+    addEventListener("online", back);
     return () => {
       stopped.abort();
       document.removeEventListener("visibilitychange", turn);
-      removeEventListener("online", read);
+      removeEventListener("online", back);
     };
   }, [allowed, session, queries]);
 }

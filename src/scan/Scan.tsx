@@ -1,79 +1,86 @@
 import { can } from "@olliefms/sdk";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useMe, useTitle } from "../context.js";
-import { outbox, type Pages, type Receipt } from "../outbox.js";
+import { type Entry, outbox, type Pages, type Receipt } from "../outbox.js";
 import { say } from "../shell/said.js";
 import { dayOf } from "../time.js";
 import { kindOf } from "../trips/model.js";
 import { useTrip, useTrips } from "../trips/queries.js";
-import { amountOf } from "../ui/money.js";
+import { amountOf, gallonsOf } from "../ui/money.js";
 import { useUnsaved } from "../ui/unsaved.js";
-import { keepDraft, readDraft } from "./draft.js";
+import { handOver, readDraft, setDraft, useDraft } from "./draft.js";
 import {
   CATEGORIES,
   hasStop,
   isReceipt,
   KINDS,
   type Kind,
+  kindOfPaper,
   likely,
   likelyKind,
   paperOf,
+  placeFor,
   places,
 } from "./kinds.js";
-import { PageShots } from "./PageShots.js";
+import { PageShots, tooMuch } from "./PageShots.js";
 
 /** Photo first. Then what it is and where it's from, already filled in as well as can be guessed. */
 export function Scan() {
   useTitle("Scan");
   const me = useMe();
-  const [pages, setPages] = useState<Pages>();
+  const pages = useDraft(me.id);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    let left = false;
-    void readDraft(me.id).then((found) => !left && setPages((was) => was ?? found));
-    return () => {
-      left = true;
-    };
+    void readDraft(me.id);
   }, [me.id]);
-  const change = (next: Pages) => {
-    setPages(next);
-    void keepDraft(me.id, next);
-  };
+  const change = (how: (pages: Pages) => Pages) => void setDraft(me.id, how);
   return (
     <>
       <h1>Scan</h1>
       {pages && <PageShots pages={pages} change={change} busy={busy} setBusy={setBusy} />}
-      {!!pages?.length && <Form pages={pages} busy={busy} sent={() => change([])} />}
+      {!!pages?.length && (
+        <Form pages={pages} busy={busy} sent={(id) => void handOver(me.id, outbox.safe(id))} />
+      )}
     </>
   );
 }
 
-export const problemWith = (label: string, value: string, wanted: boolean): string | undefined =>
-  (value || wanted) && amountOf(value) === undefined ? `Enter ${label}, such as 145.00.` : undefined;
+export const amountProblem = (typed: string): string | undefined =>
+  amountOf(typed) === undefined ? "Enter the amount, such as 145.00." : undefined;
 
-function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: () => void }) {
+/** An entry that was turned down, back in the form to be put right. */
+const useBefore = (): Entry | undefined => (useLocation().state as { entry?: Entry } | null)?.entry;
+
+function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: (id: string) => void }) {
   const me = useMe();
   const go = useNavigate();
   const [asked] = useSearchParams();
+  const before = useBefore();
+  const paper = before?.what.kind === "paper" ? before.what : undefined;
+  const old = paper?.receipt;
   const { current, last } = useTrips();
   // Opened from a stop's page, which may be of an older trip.
-  const from = useTrip(asked.get("trip") ?? current?.id ?? last?.id ?? "").trip;
+  const from = useTrip((asked.get("trip") ?? before?.trip) || (current?.id ?? last?.id ?? "")).trip;
   const known = places(current, last);
   const all =
     from && !known.some(({ trip }) => trip.id === from.id) ? [...places(from, undefined), ...known] : known;
-  const guess = all.find(({ stop }) => stop.id === asked.get("stop")) ?? likely(all);
-  const [chosenKind, setKind] = useState<Kind>();
+  const named = all.find(({ stop }) => stop.id === (asked.get("stop") ?? before?.stop));
+  const guess = named ?? likely(all);
+  const [chosenKind, setKind] = useState<Kind | undefined>(() => paper && kindOfPaper(paper));
   const [chosenStop, setStop] = useState<string>();
-  const [category, setCategory] = useState<Receipt["category"]>("scale");
-  const [amount, setAmount] = useState("");
-  const [paidBy, setPaidBy] = useState<Receipt["paidBy"]>();
-  const [vendor, setVendor] = useState("");
+  const [category, setCategory] = useState<Receipt["category"]>(
+    old && old.category !== "fuel" && old.category !== "lumper" ? old.category : "scale",
+  );
+  const [amount, setAmount] = useState(old?.amount.toFixed(2) ?? "");
+  const [paidBy, setPaidBy] = useState<Receipt["paidBy"] | undefined>(old?.paidBy);
+  const [vendor, setVendor] = useState(old?.vendor ?? "");
   const [today] = useState(() => dayOf(Date.now()));
-  const [day, setDay] = useState(today);
-  const [gallons, setGallons] = useState("");
-  const [state, setState] = useState("");
-  const [note, setNote] = useState("");
+  const [day, setDay] = useState(() => (old && before ? (old.on ?? dayOf(before.at)) : today));
+  const [gallons, setGallons] = useState(old?.gallons?.toString() ?? "");
+  const [state, setState] = useState(old?.state ?? "");
+  const [fuel, setFuel] = useState<NonNullable<Receipt["fuel"]>>(old?.fuel ?? "diesel");
+  const [note, setNote] = useState(paper?.note ?? "");
   const [tried, setTried] = useState(false);
   const pressed = useRef(false);
   useUnsaved(true);
@@ -84,11 +91,22 @@ function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: () => 
   const kind =
     chosenKind ?? (kinds.some(([value]) => value === suggested) ? suggested : (kinds[0]?.[0] ?? "photo"));
   const receipt = isReceipt(kind);
-  const place = hasStop(kind) ? (all.find(({ stop }) => stop.id === chosenStop) ?? guess) : undefined;
-  const problem = !receipt
-    ? undefined
-    : (problemWith("the amount", amount, true) ??
-      (kind === "fuel" ? problemWith("the gallons", gallons, false) : undefined));
+  const place = hasStop(kind)
+    ? (all.find(({ stop }) => stop.id === chosenStop) ?? (named ? guess : placeFor(kind, guess, all)))
+    : undefined;
+  const problem =
+    tooMuch(pages) ??
+    (receipt
+      ? (amountProblem(amount) ??
+        (kind === "fuel" && gallons && !gallonsOf(gallons)
+          ? "Enter the gallons, such as 100.234."
+          : undefined) ??
+        (kind === "fuel" && state && state.length !== 2
+          ? "Enter the state's two letters, such as TN."
+          : undefined) ??
+        (day > today ? "The date is in the future." : undefined) ??
+        (paidBy ? undefined : "Choose who paid."))
+      : undefined);
   if (!kinds.length) return <p className="card">You have no trip to file this under yet.</p>;
   return (
     <form
@@ -96,9 +114,9 @@ function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: () => 
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
-        if (problem || (receipt && !paidBy) || pressed.current) return;
+        if (problem || pressed.current) return;
         pressed.current = true;
-        const paper = paperOf(kind, category);
+        const made = paperOf(kind, category);
         void outbox
           .add(
             {
@@ -109,7 +127,7 @@ function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: () => 
               timezone: place?.stop.timezone ?? "",
               what: {
                 kind: "paper",
-                ...paper,
+                ...made,
                 note: note.trim() || null,
                 ...(receipt && paidBy
                   ? {
@@ -119,7 +137,8 @@ function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: () => 
                         paidBy,
                         vendor: vendor.trim() || null,
                         on: day === today ? null : day,
-                        gallons: kind === "fuel" ? (amountOf(gallons) ?? null) : null,
+                        gallons: kind === "fuel" ? (gallonsOf(gallons) ?? null) : null,
+                        fuel: kind === "fuel" ? fuel : null,
                         state: kind === "fuel" && state ? state : null,
                       },
                     }
@@ -128,9 +147,9 @@ function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: () => 
             },
             pages,
           )
-          .then(() => {
-            sent();
-            say(navigator.onLine ? `Sending ${paper.label}` : "Saved, sends when you have signal");
+          .then(({ id }) => {
+            sent(id);
+            say(navigator.onLine ? `Sending ${made.label}` : "Saved, sends when you have signal");
             go(
               receipt ? "/pay?show=receipts" : place ? `/trips/${place.trip.id}/stops/${place.stop.id}` : "/",
             );
@@ -203,6 +222,23 @@ function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: () => 
             ))}
           </fieldset>
           {kind === "fuel" && (
+            <fieldset className="chips three">
+              <legend>Fuel</legend>
+              {(
+                [
+                  ["diesel", "Diesel"],
+                  ["def", "DEF"],
+                  ["reefer", "Reefer"],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value}>
+                  <input type="radio" name="fuel" checked={fuel === value} onChange={() => setFuel(value)} />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {kind === "fuel" && (
             <div className="two">
               <label className="field">
                 Gallons
@@ -246,9 +282,9 @@ function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: () => 
         Note
         <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
       </label>
-      {tried && (problem || (receipt && !paidBy)) && (
+      {tried && problem && (
         <p className="warn box" role="alert">
-          {problem ?? "Choose who paid."}
+          {problem}
         </p>
       )}
       <button type="submit" className="button go big" disabled={busy}>

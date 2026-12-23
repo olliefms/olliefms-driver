@@ -5,6 +5,7 @@ import { useApp, useMe, useTitle } from "../context.js";
 import { plain } from "../problem.js";
 import { Plain } from "../shell/Shell.js";
 import { DAY, when } from "../time.js";
+import { Sure } from "../ui/Sure.js";
 import { nameOf } from "./kinds.js";
 
 /** One page as the server has it. */
@@ -54,7 +55,6 @@ export function PaperPage() {
   const me = useMe();
   const go = useNavigate();
   const queries = useQueryClient();
-  const [asks, setAsks] = useState(false);
   const { data, error } = useQuery({
     queryKey: ["papers", "one", id],
     queryFn: () => client.documents.get(id),
@@ -83,26 +83,9 @@ export function PaperPage() {
           {plain(remove.error)}
         </p>
       )}
-      {mine &&
-        (asks ? (
-          <div className="two">
-            <button type="button" className="button" onClick={() => setAsks(false)}>
-              Keep
-            </button>
-            <button
-              type="button"
-              className="button"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate()}
-            >
-              Remove
-            </button>
-          </div>
-        ) : (
-          <button type="button" className="button" onClick={() => setAsks(true)}>
-            Remove this paper
-          </button>
-        ))}
+      {mine && (
+        <Sure ask="Remove this paper" act="Remove" busy={remove.isPending} go={() => remove.mutate()} />
+      )}
     </>
   );
 }

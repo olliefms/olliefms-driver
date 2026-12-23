@@ -68,6 +68,7 @@ export interface Receipt {
   /** The day on it, where that isn't the day it was entered. */
   on: string | null;
   gallons: number | null;
+  fuel: "diesel" | "def" | "reefer" | null;
   state: string | null;
 }
 export type Pages = ArrayBuffer[];
@@ -100,29 +101,34 @@ export type Outcome = "done" | "later" | { refused: string; saw?: string | null 
 export type Send = (entry: Entry, pages: () => Promise<Pages | undefined>) => Promise<Outcome>;
 
 export interface Shelf {
-  all(): Promise<Entry[]>;
+  /** Everybody's. Undefined when the browser can't say, which is not the same as none. */
+  all(): Promise<Entry[] | undefined>;
   /** False when it could not be written down. Pages are given once, with the new entry. */
   put(entry: Entry, pages?: Pages): Promise<boolean>;
+  /** Throws when the browser can't say. */
   pages(id: string): Promise<Pages | undefined>;
-  remove(id: string): Promise<unknown>;
+  /** False when it is still there. */
+  remove(id: string): Promise<boolean>;
 }
 
 export const browserShelf: Shelf = {
   all: async () =>
-    (await store<Entry[]>("outbox", "readonly", (rows) => rows.getAll()))?.result.sort(
-      (a, b) => a.at - b.at,
-    ) ?? [],
+    (await store<Entry[]>("outbox", "readonly", (rows) => rows.getAll()))?.result.sort((a, b) => a.at - b.at),
   put: async (entry, pages) =>
     !!(await store(["outbox", "pages"], "readwrite", (rows, others) => {
       if (pages) others.put(pages, entry.id);
       return rows.put(entry);
     })),
-  pages: async (id) => (await store<Pages | undefined>("pages", "readonly", (rows) => rows.get(id)))?.result,
-  remove: (id) =>
-    store(["outbox", "pages"], "readwrite", (rows, others) => {
+  async pages(id) {
+    const found = await store<Pages | undefined>("pages", "readonly", (rows) => rows.get(id));
+    if (!found) throw new Error("The photos can't be read now");
+    return found.result;
+  },
+  remove: async (id) =>
+    !!(await store(["outbox", "pages"], "readwrite", (rows, others) => {
       others.delete(id);
       return rows.delete(id);
-    }),
+    })),
 };
 
 const LOCK = "olliefms-driver.outbox";
@@ -155,6 +161,11 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */
   const loose = new Map<string, Entry>();
   const loosePages = new Map<string, Pages>();
+  /** Those of them that the browser had its chance to write, and didn't. */
+  const unwritten = new Set<string>();
+  /** Done with, though the browser couldn't take them off its shelf. */
+  const gone = new Set<string>();
+  const safe = new Map<string, () => void>();
   const listeners = new Set<() => void>();
   const channel = globalThis.BroadcastChannel ? new BroadcastChannel("olliefms-driver.outbox") : undefined;
 
@@ -166,24 +177,36 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   const read = async () => {
     const mine = owner;
     if (!mine) return show([]);
-    const found = (await shelf.all()).filter((entry) => entry.owner === mine);
+    const all = await shelf.all();
     if (owner !== mine) return;
-    const ids = new Set(found.map(({ id }) => id));
+    // A phone just back from sleep may not answer. What was there still is.
+    const rows = new Map((all ?? entries).map((entry) => [entry.id, entry]));
+    // What could not be written is newer than what was.
+    for (const [id, entry] of loose) rows.set(id, entry);
     show(
-      [...found, ...[...loose.values()].filter((one) => one.owner === mine && !ids.has(one.id))].sort(
-        (a, b) => a.at - b.at,
-      ),
+      [...rows.values()]
+        .filter(({ id, owner }) => owner === mine && !gone.has(id))
+        .sort((a, b) => a.at - b.at),
     );
+  };
+  const settled = (id: string) => {
+    loose.delete(id);
+    loosePages.delete(id);
+    unwritten.delete(id);
+    safe.get(id)?.();
+    safe.delete(id);
   };
   const put = async (entry: Entry) => {
     // Pages that found no room before go along each time, until there is some.
-    if (await shelf.put(entry, loosePages.get(entry.id))) {
-      loose.delete(entry.id);
-      loosePages.delete(entry.id);
-    } else loose.set(entry.id, entry);
+    if (await shelf.put(entry, loosePages.get(entry.id))) return settled(entry.id);
+    loose.set(entry.id, entry);
+    unwritten.add(entry.id);
   };
   /** An entry as it is now, which another tab may have changed or sent. */
-  const current = async (id: string) => (await shelf.all()).find((entry) => entry.id === id) ?? loose.get(id);
+  const current = async (id: string) =>
+    gone.has(id)
+      ? undefined
+      : (loose.get(id) ?? ((await shelf.all()) ?? entries).find((entry) => entry.id === id));
   const change = async (id: string, part: Partial<Entry>) => {
     const found = await current(id);
     if (!found) return undefined;
@@ -194,20 +217,22 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     return next;
   };
   const drop = async (id: string) => {
-    loose.delete(id);
-    loosePages.delete(id);
+    gone.add(id);
+    settled(id);
     show(entries.filter((entry) => entry.id !== id));
-    await shelf.remove(id);
+    if (await shelf.remove(id)) gone.delete(id);
     tellOthers();
   };
 
-  const run = async ({ takes }: Lane) => {
+  const run = async (one: Lane) => {
+    /** Papers don't depend on each other: one that can't go now holds up none of the others. */
+    const later = new Set<string>();
     for (;;) {
       await read();
       // With no signal nothing leaves, so nothing counts as tried. The browser says when it is back.
       if (globalThis.navigator?.onLine === false) return true;
-      const first = entries.find((entry) => !entry.problem && takes(entry));
-      if (!first || !send || !owner) return true;
+      const first = entries.find((entry) => !entry.problem && one.takes(entry) && !later.has(entry.id));
+      if (!first || !send || !owner) return later.size === 0;
       const mine = owner;
       const how = send;
       // Marked before it leaves: from here on the server may have it, whatever comes back.
@@ -221,7 +246,11 @@ export function createOutbox(shelf: Shelf = browserShelf) {
       }
       const outcome = await how(next, async () => loosePages.get(next.id) ?? shelf.pages(next.id));
       if (owner !== mine) return true;
-      if (outcome === "later") return false;
+      if (outcome === "later") {
+        if (one === lanes[0]) return false;
+        later.add(next.id);
+        continue;
+      }
       if (typeof outcome === "object" && "next" in outcome) {
         await change(next.id, { what: outcome.next, key: crypto.randomUUID(), tried: false });
         continue;
@@ -261,6 +290,11 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     }
   };
   const flush = async () => {
+    // There may be room by now.
+    for (const id of [...unwritten]) {
+      const entry = loose.get(id);
+      if (entry) await put(entry);
+    }
     if (owner && send) await Promise.all(lanes.map(flushLane));
   };
 
@@ -273,7 +307,11 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   return {
     entries: () => entries,
     /** Some entries would be lost if the app closed now. */
-    loose: () => loose.size > 0,
+    loose: () => unwritten.size > 0,
+    pages: async (id: string) => loosePages.get(id) ?? shelf.pages(id),
+    /** Waits until an entry is written down, or done with. */
+    safe: (id: string): Promise<void> =>
+      loose.has(id) ? new Promise((resolve) => safe.set(id, resolve)) : Promise.resolve(),
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
@@ -325,6 +363,10 @@ export function createOutbox(shelf: Shelf = browserShelf) {
           await drop(id);
           return true;
         }
+        if (found.what.kind === "paper" && nobodySends) {
+          await drop(id);
+          return true;
+        }
         if (found.what.kind !== "time") return false;
         await change(id, { undone: true, key: crypto.randomUUID() });
         void flush();
@@ -340,7 +382,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
      */
     async retry(id: string) {
       const found = await current(id);
-      if (!found) return;
+      if (!found?.problem) return;
       const { what, saw, undone } = found;
       await change(id, {
         problem: undefined,
@@ -353,15 +395,12 @@ export function createOutbox(shelf: Shelf = browserShelf) {
       void flush();
     },
     flush,
-    /** Throws away everything this person has waiting. */
-    async clear() {
-      for (const { id } of entries) {
-        loose.delete(id);
-        loosePages.delete(id);
-        await shelf.remove(id);
-      }
-      show([]);
-      tellOthers();
+    /** How many a person has waiting, also where they can't be shown or sent. */
+    count: async (who: string) => ((await shelf.all()) ?? entries).filter((one) => one.owner === who).length,
+    /** Throws away everything a person has waiting, or everybody's where it isn't known who is leaving. */
+    async clear(who = owner) {
+      const all = [...((await shelf.all()) ?? entries), ...loose.values()];
+      for (const { id, owner } of all) if (!who || owner === who) await drop(id);
     },
   };
 }

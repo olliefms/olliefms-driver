@@ -33,9 +33,10 @@ async function sendPaper(
 ): Promise<Outcome> {
   const { key: idempotencyKey, stop } = entry;
   const { receipt, expense, again, note } = what;
+  const forgotten = entry.tried && Date.now() - entry.at > REMEMBERED;
   if (receipt && !expense) {
-    const { category, amount, paidBy, vendor, on, gallons, state } = receipt;
-    if (entry.tried && Date.now() - entry.at > REMEMBERED) {
+    const { category, amount, paidBy, vendor, on, gallons, fuel, state } = receipt;
+    if (forgotten) {
       // Money must not be asked for twice. One that got through before has no paper yet.
       const day = on ?? new Date(entry.at).toISOString().slice(0, 10);
       const near = client.expenses.listAll({ from: next(day, -1), to: next(day, 1), limit: 100 });
@@ -56,9 +57,11 @@ async function sendPaper(
         paidBy,
         vendor,
         notes: note,
-        // With the moment, the server finds the trip and the truck by itself.
+        // With the moment, the server finds the truck, and the trip where the driver named no stop.
+        ...(entry.trip ? { tripId: entry.trip } : {}),
         ...(on ? { incurredOn: on } : { incurredAt: new Date(entry.at).toISOString() }),
-        ...(gallons ? { fuelType: "diesel", quantity: gallons, unit: "gal" } : {}),
+        ...(gallons ? { quantity: gallons, unit: "gal" } : {}),
+        ...(fuel ? { fuelType: fuel } : {}),
         ...(state ? { jurisdiction: state } : {}),
       },
       { idempotencyKey },
@@ -68,6 +71,17 @@ async function sendPaper(
   if (!what.uploaded) {
     const data = await pages();
     if (!data?.length) return { refused: "The photos are no longer on this phone. Scan it again." };
+    if (forgotten && !again) {
+      const there = expense
+        ? (await client.expenses.get(expense)).documentIds.length > 0
+        : (await client.documents.list({ tripStopId: stop, type: what.type, limit: 100 })).items.some(
+            (one) =>
+              one.uploadedBy === entry.owner &&
+              one.pages.length === data.length &&
+              Date.parse(one.createdAt) >= entry.at,
+          );
+      if (there) return "done";
+    }
     const links = [
       ...(stop ? [{ kind: "tripStop" as const, id: stop }] : []),
       ...(expense ? [{ kind: "expense" as const, id: expense }] : []),
@@ -80,8 +94,9 @@ async function sendPaper(
   }
   if (again && expense) {
     const { status, notes } = await client.expenses.get(expense);
-    // It was sent back already, or looked at again meanwhile.
-    if (status !== "rejected") return "done";
+    // It was sent back already.
+    if (status === "submitted") return "done";
+    if (status !== "rejected") return { refused: "The office has decided on this receipt again meanwhile." };
     if (again.amount === null) await client.expenses.resubmit(expense, { note }, { idempotencyKey });
     else
       await client.expenses.update(

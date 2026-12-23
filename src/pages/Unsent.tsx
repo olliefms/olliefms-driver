@@ -1,8 +1,13 @@
-import { useEntries, useOnline, useTitle } from "../context.js";
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { useApp, useEntries, useMe, useOnline, useTitle } from "../context.js";
 import { type Entry, outbox } from "../outbox.js";
+import { readDraft, setDraft } from "../scan/draft.js";
+import { withdraw } from "../scan/withdraw.js";
 import { Back } from "../shell/Shell.js";
 import { when } from "../time.js";
 import { money } from "../ui/money.js";
+import { Sure } from "../ui/Sure.js";
 
 const DELAY = {
   traffic: "traffic",
@@ -42,25 +47,7 @@ export function Unsent() {
       ) : (
         <section className="card list" aria-label="Entries">
           {entries.map((entry) => (
-            <div key={entry.id} className="entry">
-              <b>{entryWords(entry)}</b>
-              <small>{entry.stop ? `${entry.stopName}, trip ${entry.tripNumber}` : when(entry.at)}</small>
-              {entry.problem ? (
-                <>
-                  <p className="warn box">{entry.problem}</p>
-                  <div className="two">
-                    <button type="button" className="button" onClick={() => void outbox.retry(entry.id)}>
-                      Send again
-                    </button>
-                    <button type="button" className="button" onClick={() => void outbox.takeBack(entry.id)}>
-                      Discard
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <small>{online ? "Sending" : "Sends when you have signal"}</small>
-              )}
-            </div>
+            <Waiting key={entry.id} entry={entry} online={online} />
           ))}
         </section>
       )}
@@ -70,5 +57,66 @@ export function Unsent() {
         </button>
       )}
     </>
+  );
+}
+
+function Waiting({ entry, online }: { entry: Entry; online: boolean }) {
+  const { client } = useApp().session;
+  const me = useMe();
+  const go = useNavigate();
+  const [stopped, setStopped] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const { id, what, problem } = entry;
+  const paper = what.kind === "paper";
+  const giveUp = async () => {
+    setBusy(true);
+    setStopped(await withdraw(client, entry));
+    setBusy(false);
+  };
+  /** Its photos go back to where they were taken, and the form is filled in as it was. */
+  const change = async () => {
+    setBusy(true);
+    const pages = await outbox.pages(id).catch(() => undefined);
+    if ((await readDraft(me.id)).length) setStopped("Send or remove the photos under Scan first.");
+    else if (!pages?.length) setStopped("The photos can't be read now.");
+    else {
+      await setDraft(me.id, () => pages);
+      const why = await withdraw(client, entry);
+      if (!why) return go("/scan", { state: { entry } });
+      await setDraft(me.id, () => []);
+      setStopped(why);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="entry">
+      <b>{entryWords(entry)}</b>
+      <small>{entry.stop ? `${entry.stopName}, trip ${entry.tripNumber}` : when(entry.at)}</small>
+      {problem ? (
+        <p className="warn box">{problem}</p>
+      ) : (
+        <small>{online ? "Sending" : "Sends when you have signal"}</small>
+      )}
+      {stopped && (
+        <p className="warn box" role="alert">
+          {stopped}
+        </p>
+      )}
+      {(problem || paper) && (
+        <div className="three">
+          {problem && (
+            <button type="button" className="button" disabled={busy} onClick={() => void outbox.retry(id)}>
+              Send again
+            </button>
+          )}
+          {paper && !what.again && (
+            <button type="button" className="button" disabled={busy} onClick={() => void change()}>
+              Change
+            </button>
+          )}
+          <Sure ask="Discard" act="Discard" busy={busy} go={() => void giveUp()} />
+        </div>
+      )}
+    </div>
   );
 }

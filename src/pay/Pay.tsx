@@ -85,6 +85,10 @@ function Receipts() {
       return all.reverse();
     },
   });
+  // One whose photos are still on their way shows once, as waiting.
+  const here = data?.filter(
+    ({ id }) => !waiting.some(({ what }) => what.kind === "paper" && what.expense === id),
+  );
   return (
     <section className="card list" aria-label="Receipts">
       {waiting.map(({ id, what, problem }) => (
@@ -96,7 +100,7 @@ function Receipts() {
           <span className="warn">{problem ? "Not accepted" : "Waiting to send"}</span>
         </Link>
       ))}
-      {data?.map((one) => {
+      {here?.map((one) => {
         const { says, tone } = verdict(one);
         return (
           <Link key={one.id} className="row" to={`/pay/receipts/${one.id}`}>
@@ -110,7 +114,7 @@ function Receipts() {
           </Link>
         );
       })}
-      {data?.length === 0 && !waiting.length && <p>None yet. Scan a receipt to send it.</p>}
+      {here?.length === 0 && !waiting.length && <p>None yet. Scan a receipt to send it.</p>}
       {!data && (error ? <p>{error.message}</p> : <p className="dim">Loading…</p>)}
     </section>
   );
