@@ -660,15 +660,35 @@ textarea {
   min-height: 100dvh;
   padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
 }
+/* As the app's own top bar, across the page. */
 .brand {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 84px;
+  margin: calc(-24px - env(safe-area-inset-top)) calc(50% - 50vw) 8px;
+  padding: calc(14px + env(safe-area-inset-top)) max(20px, calc(50vw - 260px)) 14px;
+  color: var(--on-nav);
+  background: var(--nav);
   font-size: 1.125rem;
   font-weight: 700;
 }
 .brand img {
   border-radius: 13px;
+}
+.brand .paper {
+  height: 56px;
+  max-width: 140px;
+  padding: 5px;
+  border-radius: 8px;
+  background: #ffffff;
+  object-fit: contain;
+}
+.brand.unknown {
+  color: transparent;
+}
+.brand.unknown img {
+  visibility: hidden;
 }
 .steps {
   display: flex;

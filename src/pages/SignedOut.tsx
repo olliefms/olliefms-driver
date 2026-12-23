@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Me } from "../auth/session.js";
+import { NOBODY, useCompany } from "../company.js";
 import { useApp, useTitle } from "../context.js";
 import { phone, useInstallState } from "../install.js";
 import { dropLeft, dropPush } from "../notices/push.js";
@@ -12,11 +13,18 @@ import { InstallSteps } from "./InstallSteps.js";
 export function Notice({ title, children }: { title: string; children?: ReactNode }) {
   useTitle(title);
   const { theme } = useApp();
+  const told = useCompany();
+  const company = told === NOBODY ? null : told;
+  const [failed, setFailed] = useState<string>();
   return (
     <main className="notice">
-      <p className="brand">
-        <img src={theme.brand.icon ?? "/icon.svg"} alt="" width="56" height="56" />
-        {theme.brand.name}
+      <p className={told === undefined ? "brand unknown" : "brand"}>
+        {company?.logo && company.logo !== failed ? (
+          <img className="paper" src={company.logo} alt="" onError={() => setFailed(company.logo)} />
+        ) : (
+          !company && <img src={theme.brand.icon ?? "/icon.svg"} alt="" width="56" height="56" />
+        )}
+        {company?.name ?? theme.brand.name}
       </p>
       <h1>{title}</h1>
       {children}
@@ -33,9 +41,16 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem?: s
   useEffect(() => void dropLeft(), []);
   const { session } = useApp();
   const state = useInstallState();
+  const nobody = useCompany() === NOBODY;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const problem = failed ?? props.problem;
+  if (nobody)
+    return (
+      <Notice title="There is no company at this address.">
+        <p>Check the spelling.</p>
+      </Notice>
+    );
   const signIn = async () => {
     setBusy(true);
     setFailed(undefined);

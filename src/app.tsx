@@ -9,6 +9,7 @@ import {
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import type { Me } from "./auth/session.js";
+import { NOBODY, useCompany } from "./company.js";
 import { AppContext, type App as Install, MeContext, useApp } from "./context.js";
 import { EnterHours } from "./hours/EnterHours.js";
 import { HoursPage } from "./hours/HoursPage.js";
@@ -72,8 +73,9 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
 
   // Opens at once as the person it last knew, with signal or not. The server still checks every request.
   const who: Me | undefined = signedIn && !over ? (me.data ?? session.lastMe()) : undefined;
+  const told = useCompany();
   // An older server says nothing of it.
-  const color = who?.brand?.mainColor ?? null;
+  const color = (who ? who.brand?.mainColor : told !== NOBODY && told?.color) || null;
   useLayoutEffect(() => setCompanyColor(theme, color), [theme, color]);
 
   const about = location.pathname === "/about";

@@ -211,6 +211,41 @@ test("an account with no driver is told so", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "This app is for drivers" })).toBeVisible();
 });
 
+test("the page before sign-in wears the company's name, logo and color, also when the server can't say", async ({
+  page,
+}) => {
+  const logoUrl = `/brand/logo/${"a".repeat(64)}.png`;
+  const cors = { "access-control-allow-origin": "*" };
+  await page.route(`${SERVER}/v1/brand`, (route) =>
+    route.fulfill({
+      headers: cors,
+      json: { brand: { name: "Summit Freight", mainColor: "#c8102e", logoUrl } },
+    }),
+  );
+  await page.route(`${SERVER}${logoUrl}`, (route) => route.fulfill({ path: "public/icon-192.png" }));
+  await page.goto("/");
+  const brand = page.locator(".brand");
+  await expect(brand).toHaveText("Summit Freight");
+  await expect(brand.locator("img")).toHaveAttribute("src", SERVER + logoUrl);
+  await expect(page.getByRole("button", { name: /^Sign in/ })).toBeVisible();
+  const main = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--nav").trim());
+  await expect.poll(main).toBe("#c8102e");
+  await page.unroute(`${SERVER}/v1/brand`);
+  await page.route(`${SERVER}/v1/brand`, (route) => route.abort());
+  await page.reload();
+  await expect(brand).toHaveText("Summit Freight");
+});
+
+test("says so where no company has the address, and offers no sign-in or install", async ({ page }) => {
+  await page.route(`${SERVER}/v1/brand`, (route) =>
+    route.fulfill({ status: 404, body: "", headers: { "access-control-allow-origin": "*" } }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "There is no company at this address." })).toBeVisible();
+  await expect(page.getByRole("button")).toHaveCount(0);
+});
+
 test("the app wears the company's color and logo", async ({ page }) => {
   const world = await driverWithTrip();
   await office("PATCH", "system/brand", { mainColor: "#c8102e" });
