@@ -7,6 +7,8 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 
 - `src/config.ts`: the install's settings, read from `/config.json` at start. The `Caddyfile` writes it, and fills in `{tenant}` from the address asked for.
 - `src/auth/session.ts`: sign-in, the tokens, sign-out. `WANTED` is the access the app asks for.
+- `src/company.ts`: the company as anyone may see it, for the page before sign-in. The one call that doesn't go through
+  the SDK.
 - `src/install.ts`, `src/pages/InstallSteps.tsx`: putting the app on the phone.
 - `src/outbox.ts`: what the driver entered and the server doesn't have yet. `src/send.ts` sends one entry and
   decides what became of it. `src/trips/record.ts` is what the pages call.
@@ -54,7 +56,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
   `session.ts`. The outbox outlasts a sign-in that ended by itself, and knows whose it is.
 - **Nothing the server sends stays in the browser's own cache:** both clients in `session.ts` fetch with `no-store`.
 - What can't be undone goes behind `ui/Sure.tsx`, which a double tap can't get through.
-- **Every server call goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
+- **Every server call but `src/company.ts` goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
   it; then set `e2e/server-version` to the commit in its `spec/server.json`.
 - **No inline scripts or styles, and no other hosts:** the policy in the `Caddyfile` refuses them.
 - Colors come only from the theme's variables, in pairs that `src/theme/theme.ts` checks.

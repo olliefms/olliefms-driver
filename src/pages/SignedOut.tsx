@@ -1,22 +1,41 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Me } from "../auth/session.js";
-import { useApp, useTitle } from "../context.js";
+import { NOBODY, useCompany } from "../company.js";
+import { useApp, useOnline, useTitle } from "../context.js";
 import { phone, useInstallState } from "../install.js";
 import { dropLeft, dropPush } from "../notices/push.js";
 import { outbox } from "../outbox.js";
 import { plain } from "../problem.js";
 import { InstallSteps } from "./InstallSteps.js";
 
+/** How long a page waits before it shows itself without the company. */
+const PATIENCE = 2_000;
+
 /** A page outside the menu: signed out, or stopped before the app could open. */
 export function Notice({ title, children }: { title: string; children?: ReactNode }) {
   useTitle(title);
   const { theme } = useApp();
+  const told = useCompany();
+  const company = told === NOBODY ? null : told;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), PATIENCE);
+    return () => clearTimeout(timer);
+  }, []);
+  // Tried again when signal is back.
+  const tried = `${company?.logo} ${useOnline()}`;
+  const [failed, setFailed] = useState<string>();
   return (
     <main className="notice">
-      <p className="brand">
-        <img src={theme.brand.icon ?? "/icon.svg"} alt="" width="56" height="56" />
-        {theme.brand.name}
+      <p className={told === undefined && !waited ? "brand unknown" : "brand"}>
+        {company?.logo && tried !== failed ? (
+          <img className="paper" src={company.logo} alt="" onError={() => setFailed(tried)} />
+        ) : (
+          !company && <img src={theme.brand.icon ?? "/icon.svg"} alt="" width="56" height="56" />
+        )}
+        <span>{company?.name ?? theme.brand.name}</span>
       </p>
       <h1>{title}</h1>
       {children}
@@ -33,9 +52,25 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem?: s
   useEffect(() => void dropLeft(), []);
   const { session } = useApp();
   const state = useInstallState();
+  const nobody = useCompany() === NOBODY;
+  const queries = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const problem = failed ?? props.problem;
+  if (nobody)
+    return (
+      <Notice title="There is no company at this address.">
+        {props.ended && <p role="status">You were signed out.</p>}
+        <p>Check the spelling.</p>
+        <button
+          type="button"
+          className="button"
+          onClick={() => queries.invalidateQueries({ queryKey: ["company"] })}
+        >
+          Try again
+        </button>
+      </Notice>
+    );
   const signIn = async () => {
     setBusy(true);
     setFailed(undefined);

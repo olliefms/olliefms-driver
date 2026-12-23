@@ -103,8 +103,8 @@ The company's logo and main color need no setting here: once a driver signs in, 
 app takes them from the server (`olliefms-server`'s
 [brand](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md#the-brand),
 version `3f5257d` or later). The color replaces the theme's for the top bar, buttons
-and links, in the nearest shade that can be read, and darker at night. The sign-in
-page and the icon on the phone stay the theme's.
+and links, in the nearest shade that can be read, and darker at night. From server `7d056fd` on, the page
+before sign-in shows the company's name, logo and color too. The icon on the phone stays the theme's.
 
 A theme's density and menu settings don't apply here. A theme's own icon and
 name reach an installed app through its web manifest: copy
@@ -244,7 +244,7 @@ Send drivers the app's address. It takes them through three steps:
   not proof that the driver read it. A press without signal is sent later, and covers only what
   was on the screen: a change made meanwhile asks again. The server decides what counts as a
   change (its docs/operations/trips.md).
-- **Signing out** removes everything from the phone, and warns first if something
+- **Signing out** removes everything from the phone except the company's name, color and logo address and the choice of light or dark, and warns first if something
   isn't sent. If a sign-in ends by itself, unsent entries stay on the phone and go
   out when the same driver signs in again. Its alerts go on until another person signs in there.
 - **Alerts.** While the app is open, a new alert also comes up over its menu. If the phone's alerts stop, for
