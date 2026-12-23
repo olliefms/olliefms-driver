@@ -8,6 +8,7 @@ const config = {
 };
 const TOKENS = "olliefms-driver.tokens:olliefms-driver@https://api.example.com";
 const SIGN_IN = "olliefms-driver.sign-in-id:olliefms-driver@https://api.example.com";
+const ME = "olliefms-driver.me:olliefms-driver@https://api.example.com";
 
 beforeEach(() => {
   localStorage.clear();
@@ -97,12 +98,45 @@ it("knows from the last answer, and then from the next, whether the company's ac
   localStorage.setItem(SIGN_IN, "one");
   const send = vi.spyOn(globalThis, "fetch").mockImplementation(answer("closed"));
   await createSession(config).readMe();
-  expect(closedNow()).toBe(true);
-  setClosed(false);
+  expect(closedNow()).toBe("closed");
+  setClosed(null);
   const again = createSession(config);
-  expect(closedNow()).toBe(true);
+  expect(closedNow()).toBe("closed");
   send.mockImplementation(answer("active"));
   await again.readMe();
-  expect(closedNow()).toBe(false);
+  expect(closedNow()).toBeNull();
+  send.mockRestore();
+});
+
+it("asks a suspended company's server only whether it still is, and stays the same driver", async () => {
+  let suspended = true;
+  const paths: string[] = [];
+  const send = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    paths.push(new URL(String(url)).pathname);
+    const body = suspended
+      ? { type: "https://olliefms.org/problems/tenant-suspended", status: 403 }
+      : { id: "dale", company: { status: "active" } };
+    return new Response(JSON.stringify(body), {
+      status: suspended ? 403 : 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  localStorage.setItem(SIGN_IN, "one");
+  localStorage.setItem(ME, JSON.stringify({ id: "one", me: { id: "dale" } }));
+  // The sign-in has run out, so it is the renewal that is refused.
+  localStorage.setItem(TOKENS, JSON.stringify({ access_token: "a", refresh_token: "r", expires_at: 1 }));
+  const session = createSession(config);
+  expect(await session.readMe()).toEqual({ id: "dale" });
+  expect(closedNow()).toBe("suspended");
+  expect(session.signedIn()).toBe(true);
+  paths.length = 0;
+  await expect(session.client.trips.get("t")).rejects.toThrow();
+  expect(paths).toEqual([]);
+  expect(await session.readMe()).toEqual({ id: "dale" });
+  expect(paths).toEqual(["/v1/brand"]);
+  suspended = false;
+  localStorage.setItem(TOKENS, JSON.stringify({ access_token: "a", expires_at: Date.now() + 3_600_000 }));
+  await session.readMe();
+  expect(closedNow()).toBeNull();
   send.mockRestore();
 });

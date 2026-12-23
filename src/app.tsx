@@ -67,7 +67,7 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
     queryFn: () => session.readMe(),
     retry: false, // the SDK has already tried again
     // Coming into view asks too.
-    refetchInterval: closed && 15 * MINUTE,
+    refetchInterval: closed ? 15 * MINUTE : false,
   });
   const { refetch } = me;
   useEffect(() => {
@@ -111,7 +111,7 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   if (about && !who?.driverProfileId) return <About />;
   if (!who)
     return me.error ? (
-      <Notice title="No signal">
+      <Notice title={closed ? `Account ${closed}` : "No signal"}>
         <p>{me.error.message}</p>
         <button type="button" className="button go" onClick={() => me.refetch()}>
           Try again

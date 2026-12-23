@@ -66,7 +66,7 @@ export function Unsent() {
       ) : (
         <section className="card list" aria-label="Entries">
           {entries.map((entry) => (
-            <Waiting key={entry.id} entry={entry} online={online} closed={closed} />
+            <Waiting key={entry.id} entry={entry} online={online} closed={!!closed} />
           ))}
         </section>
       )}

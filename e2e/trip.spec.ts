@@ -469,3 +469,47 @@ test("a closed company's driver is told, loses nothing, and goes on when it open
   expect(first.actualArrival).toBeTruthy();
   expect(first.actualDeparture).toBeTruthy();
 });
+
+test("a suspended company's driver is told, and what was entered is sent when it is back", async ({
+  page,
+}) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  // The copy of what was read is written.
+  await page.waitForTimeout(4_000);
+  let asked: string[] = [];
+  await page.route(`${SERVER}/**`, async (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    await route.fulfill({
+      status: 403,
+      headers: { "access-control-allow-origin": "*" },
+      json: {
+        type: "https://olliefms.org/problems/tenant-suspended",
+        status: 403,
+        title: "Tenant Suspended",
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Arrive", exact: true }).click();
+  await expect(page.getByText("Your company's account is suspended.")).toBeVisible();
+  // The sign-in runs out meanwhile, which only the server can renew.
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.startsWith("olliefms-driver.tokens:")) ?? "";
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage[key]), expires_at: 1 }));
+  });
+  await page.reload();
+  await expect(page.getByText("Your company's account is suspended.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Ridgeway ${world.tag}` })).toBeVisible();
+  await expect(page.getByText("1 waiting to send")).toBeVisible();
+  await page.waitForTimeout(3_000);
+  asked = [];
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect.poll(() => asked).toEqual(["/v1/brand"]);
+  await expect(page.getByRole("button", { name: "Check again" })).toBeEnabled();
+  await page.unroute(`${SERVER}/**`);
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByText("All sent")).toBeVisible(SOON);
+  await expect(page.getByText("Your company's account is suspended.")).toHaveCount(0);
+  expect((await world.read()).stops[0].actualArrival).toBeTruthy();
+});
