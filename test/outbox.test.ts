@@ -1,18 +1,24 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createOutbox, type Entry, type Outcome, type Shelf } from "../src/outbox.js";
+import { createOutbox, type Entry, type Outcome, type Pages, type Shelf } from "../src/outbox.js";
 
 function shelf(): Shelf & { rows: Map<string, Entry>; full: boolean } {
   const rows = new Map<string, Entry>();
+  const photos = new Map<string, Pages>();
   return {
     rows,
     full: false,
     all: async () => [...rows.values()].sort((a, b) => a.at - b.at),
-    async put(entry) {
+    pages: async (id) => photos.get(id),
+    async put(entry, pages) {
       if (this.full) return false;
       rows.set(entry.id, entry);
+      if (pages) photos.set(entry.id, pages);
       return true;
     },
-    remove: async (id) => rows.delete(id),
+    async remove(id) {
+      photos.delete(id);
+      rows.delete(id);
+    },
   };
 }
 const arrival = (stop: string) => ({
@@ -168,4 +174,59 @@ it("still sends, and says so, when the browser can't write it down", async () =>
   await vi.advanceTimersByTimeAsync(10_000);
   expect(box.entries()).toEqual([]);
   expect(box.loose()).toBe(false);
+});
+
+const pod = {
+  ...arrival("a"),
+  what: { kind: "paper" as const, type: "pod" as const, label: "POD", note: null },
+};
+const photo = [new ArrayBuffer(3)];
+
+it("holds up no arrival for a slow upload", async () => {
+  const box = createOutbox(shelf());
+  const sent: string[] = [];
+  await box.open("dale", ({ what }) => {
+    sent.push(what.kind);
+    return what.kind === "paper" ? new Promise(() => {}) : Promise.resolve("done");
+  });
+  await box.add(pod, photo);
+  await settle();
+  await box.add(arrival("a"));
+  await settle();
+  expect(sent).toEqual(["paper", "time"]);
+  expect(box.entries().map(({ what }) => what.kind)).toEqual(["paper"]);
+});
+
+it("goes on from where a half done one was, under a new key, and forgets the photos at the end", async () => {
+  const kept = shelf();
+  const box = createOutbox(kept);
+  const seen: [boolean | undefined, number | undefined, string][] = [];
+  await box.open("dale", async ({ what, key }, pages) => {
+    if (what.kind !== "paper") return "done";
+    seen.push([what.uploaded, (await pages())?.length, key]);
+    return what.uploaded ? "done" : { next: { ...what, uploaded: true } };
+  });
+  const { id } = await box.add(pod, photo);
+  await settle();
+  expect(seen.map(([uploaded, pages]) => [uploaded, pages])).toEqual([
+    [undefined, 1],
+    [true, 1],
+  ]);
+  expect(seen[0]?.[2]).not.toBe(seen[1]?.[2]);
+  expect(await kept.pages(id)).toBeUndefined();
+});
+
+it("sends photos the browser had no room for", async () => {
+  const kept = shelf();
+  kept.full = true;
+  const box = createOutbox(kept);
+  const how = vi.fn(async (_: Entry, pages: () => Promise<Pages | undefined>): Promise<Outcome> => {
+    expect(await pages()).toEqual(photo);
+    return "done";
+  });
+  await box.open("dale", how);
+  await box.add(pod, photo);
+  await settle();
+  expect(how).toHaveBeenCalledOnce();
+  expect(box.entries()).toEqual([]);
 });

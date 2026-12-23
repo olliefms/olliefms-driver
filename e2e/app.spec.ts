@@ -123,6 +123,10 @@ test("signing out says what would be lost, and leaves nothing for the next perso
   await page.addInitScript(standIn);
   const world = await driverWithTrip();
   await unsentOne(page, world.username);
+  // A photo taken and not sent goes too.
+  await page.getByRole("link", { name: "Scan" }).click();
+  await page.getByLabel(/^Take photo/).setInputFiles("public/icon-192.png");
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await page.getByRole("link", { name: "More" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("1 entry isn't sent yet.")).toBeVisible();
@@ -130,7 +134,7 @@ test("signing out says what would be lost, and leaves nothing for the next perso
   await expect(page.getByRole("button", { name: /^Sign in/ })).toBeVisible();
   const left = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
-      const opening = indexedDB.open("olliefms-driver", 1);
+      const opening = indexedDB.open("olliefms-driver");
       opening.onsuccess = () => resolve(opening.result);
     });
     const count = (name: string) =>
@@ -138,9 +142,14 @@ test("signing out says what would be lost, and leaves nothing for the next perso
         const asked = db.transaction(name).objectStore(name).count();
         asked.onsuccess = () => resolve(asked.result);
       });
-    return { kept: await count("kept"), outbox: await count("outbox"), keys: Object.keys(localStorage) };
+    return {
+      kept: await count("kept"),
+      outbox: await count("outbox"),
+      pages: await count("pages"),
+      keys: Object.keys(localStorage),
+    };
   });
-  expect(left).toEqual({ kept: 0, outbox: 0, keys: [] });
+  expect(left).toEqual({ kept: 0, outbox: 0, pages: 0, keys: [] });
 });
 
 test("an account with no driver is told so", async ({ page }) => {

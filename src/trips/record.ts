@@ -38,5 +38,5 @@ export async function recordTime(trip: Trip, stop: Stop, field: TimeField, at: n
 
 export async function reportDelay(trip: Trip, stop: Stop, what: Omit<What & { kind: "delay" }, "kind">) {
   await outbox.add({ ...about(trip, stop), what: { kind: "delay", ...what } });
-  say(navigator.onLine ? "Sent to dispatch" : "Saved, sends when you have signal");
+  say(navigator.onLine ? "Sending to dispatch" : "Saved, sends when you have signal");
 }

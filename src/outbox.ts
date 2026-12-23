@@ -1,8 +1,9 @@
 import { store } from "./db.js";
 
 // What the driver entered and the server doesn't have yet. An entry is written to the browser's database
-// before anything else, so closing the app or losing signal loses nothing. Entries go in the order they were
-// made: a departure means nothing before its arrival.
+// before anything else, so closing the app or losing signal loses nothing. Times go in the order they were
+// made: a departure means nothing before its arrival. Papers go beside them, so that a slow upload holds up no
+// arrival.
 
 export type TimeField = "actualArrival" | "actualDeparture";
 
@@ -20,7 +21,56 @@ export type What =
         | "other";
       eta: string | null;
       notes: string | null;
-    };
+    }
+  | Paper;
+
+/** Photos of a paper, kept apart from the entry. */
+export interface Paper {
+  kind: "paper";
+  type: PaperType;
+  /** What the driver called it: "POD" */
+  label: string;
+  note: string | null;
+  receipt?: Receipt;
+  /** The receipt the pages belong to, once the server has it. It takes no paper that belongs to nothing. */
+  expense?: string;
+  /** It has the pages, or there are none. */
+  uploaded?: boolean;
+  /** The office turned that receipt down, and it goes back to them, perhaps with another amount. */
+  again?: { amount: number | null };
+}
+export type PaperType =
+  | "pod"
+  | "bol"
+  | "lumper_receipt"
+  | "fuel_receipt"
+  | "scale_ticket"
+  | "toll_receipt"
+  | "parking_receipt"
+  | "receipt"
+  | "photo"
+  | "other";
+export interface Receipt {
+  category:
+    | "fuel"
+    | "toll"
+    | "scale"
+    | "lumper"
+    | "parking"
+    | "repair"
+    | "parts"
+    | "supplies"
+    | "wash"
+    | "other";
+  amount: number;
+  paidBy: "driver" | "company";
+  vendor: string | null;
+  /** The day on it, where that isn't the day it was entered. */
+  on: string | null;
+  gallons: number | null;
+  state: string | null;
+}
+export type Pages = ArrayBuffer[];
 
 export interface Entry {
   id: string;
@@ -45,13 +95,15 @@ export interface Entry {
   saw?: string | null;
 }
 
-/** What became of sending one: done, turned down with a reason, or to be tried again later. */
-export type Outcome = "done" | "later" | { refused: string; saw?: string | null };
+/** What became of sending one: done, turned down with a reason, half done, or to be tried again later. */
+export type Outcome = "done" | "later" | { refused: string; saw?: string | null } | { next: What };
+export type Send = (entry: Entry, pages: () => Promise<Pages | undefined>) => Promise<Outcome>;
 
 export interface Shelf {
   all(): Promise<Entry[]>;
-  /** False when it could not be written down. */
-  put(entry: Entry): Promise<boolean>;
+  /** False when it could not be written down. Pages are given once, with the new entry. */
+  put(entry: Entry, pages?: Pages): Promise<boolean>;
+  pages(id: string): Promise<Pages | undefined>;
   remove(id: string): Promise<unknown>;
 }
 
@@ -60,23 +112,49 @@ export const browserShelf: Shelf = {
     (await store<Entry[]>("outbox", "readonly", (rows) => rows.getAll()))?.result.sort(
       (a, b) => a.at - b.at,
     ) ?? [],
-  put: async (entry) => !!(await store("outbox", "readwrite", (rows) => rows.put(entry))),
-  remove: (id) => store("outbox", "readwrite", (rows) => rows.delete(id)),
+  put: async (entry, pages) =>
+    !!(await store(["outbox", "pages"], "readwrite", (rows, others) => {
+      if (pages) others.put(pages, entry.id);
+      return rows.put(entry);
+    })),
+  pages: async (id) => (await store<Pages | undefined>("pages", "readonly", (rows) => rows.get(id)))?.result,
+  remove: (id) =>
+    store(["outbox", "pages"], "readwrite", (rows, others) => {
+      others.delete(id);
+      return rows.delete(id);
+    }),
 };
 
 const LOCK = "olliefms-driver.outbox";
+interface Lane {
+  lock: string;
+  takes(entry: Entry): boolean;
+  running: boolean;
+  again: boolean;
+  failures: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+const lane = (lock: string, takes: Lane["takes"]): Lane => ({
+  lock,
+  takes,
+  running: false,
+  again: false,
+  failures: 0,
+  timer: undefined,
+});
 const WAITS = [5_000, 10_000, 20_000, 40_000, 60_000];
 
 export function createOutbox(shelf: Shelf = browserShelf) {
   let owner: string | null = null;
-  let send: ((entry: Entry) => Promise<Outcome>) | undefined;
+  let send: Send | undefined;
   let entries: Entry[] = [];
-  let running = false;
-  let again = false;
-  let failures = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const lanes = [
+    lane(LOCK, ({ what }) => what.kind !== "paper"),
+    lane(`${LOCK}.papers`, ({ what }) => what.kind === "paper"),
+  ];
   /** Written nowhere but here, because the browser has no room or no database. Whoever's they are, they stay. */
   const loose = new Map<string, Entry>();
+  const loosePages = new Map<string, Pages>();
   const listeners = new Set<() => void>();
   const channel = globalThis.BroadcastChannel ? new BroadcastChannel("olliefms-driver.outbox") : undefined;
 
@@ -98,10 +176,11 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     );
   };
   const put = async (entry: Entry) => {
-    const kept = await shelf.put(entry);
-    if (kept) loose.delete(entry.id);
-    else loose.set(entry.id, entry);
-    return kept;
+    // Pages that found no room before go along each time, until there is some.
+    if (await shelf.put(entry, loosePages.get(entry.id))) {
+      loose.delete(entry.id);
+      loosePages.delete(entry.id);
+    } else loose.set(entry.id, entry);
   };
   /** An entry as it is now, which another tab may have changed or sent. */
   const current = async (id: string) => (await shelf.all()).find((entry) => entry.id === id) ?? loose.get(id);
@@ -116,17 +195,18 @@ export function createOutbox(shelf: Shelf = browserShelf) {
   };
   const drop = async (id: string) => {
     loose.delete(id);
+    loosePages.delete(id);
     show(entries.filter((entry) => entry.id !== id));
     await shelf.remove(id);
     tellOthers();
   };
 
-  const run = async () => {
+  const run = async ({ takes }: Lane) => {
     for (;;) {
       await read();
       // With no signal nothing leaves, so nothing counts as tried. The browser says when it is back.
       if (globalThis.navigator?.onLine === false) return true;
-      const first = entries.find((entry) => !entry.problem);
+      const first = entries.find((entry) => !entry.problem && takes(entry));
       if (!first || !send || !owner) return true;
       const mine = owner;
       const how = send;
@@ -139,9 +219,13 @@ export function createOutbox(shelf: Shelf = browserShelf) {
         await drop(next.id);
         continue;
       }
-      const outcome = await how(next);
+      const outcome = await how(next, async () => loosePages.get(next.id) ?? shelf.pages(next.id));
       if (owner !== mine) return true;
       if (outcome === "later") return false;
+      if (typeof outcome === "object" && "next" in outcome) {
+        await change(next.id, { what: outcome.next, key: crypto.randomUUID(), tried: false });
+        continue;
+      }
       const undoneSince = !next.undone && (await current(next.id))?.undone;
       if (outcome === "done") {
         // It got there, and was taken back while it did: around again, to clear it.
@@ -151,29 +235,33 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     }
   };
 
-  const flush = async () => {
-    if (!owner || !send) return;
-    if (running) {
-      again = true;
+  const flushLane = async (one: Lane) => {
+    if (one.running) {
+      one.again = true;
       return;
     }
-    running = true;
-    clearTimeout(timer);
-    timer = undefined;
+    one.running = true;
+    clearTimeout(one.timer);
+    one.timer = undefined;
     try {
       do {
-        again = false;
+        one.again = false;
         // One tab sends at a time, and reads first what another has sent.
-        const sent = navigator.locks ? await navigator.locks.request(LOCK, run) : await run();
-        if (sent) failures = 0;
+        const sent = navigator.locks
+          ? await navigator.locks.request(one.lock, () => run(one))
+          : await run(one);
+        if (sent) one.failures = 0;
         else {
-          timer = setTimeout(flush, WAITS[Math.min(failures, WAITS.length - 1)]);
-          failures += 1;
+          one.timer = setTimeout(() => void flushLane(one), WAITS[Math.min(one.failures, WAITS.length - 1)]);
+          one.failures += 1;
         }
-      } while (again && timer === undefined);
+      } while (one.again && one.timer === undefined);
     } finally {
-      running = false;
+      one.running = false;
     }
+  };
+  const flush = async () => {
+    if (owner && send) await Promise.all(lanes.map(flushLane));
   };
 
   channel?.addEventListener("message", () => void read());
@@ -193,16 +281,18 @@ export function createOutbox(shelf: Shelf = browserShelf) {
       };
     },
     /** Whose entries to show and send, and how. Null when nobody is signed in: theirs stay for their return. */
-    async open(who: string | null, how?: (entry: Entry) => Promise<Outcome>) {
+    async open(who: string | null, how?: Send) {
       owner = who;
       send = how;
-      clearTimeout(timer);
-      timer = undefined;
-      failures = 0;
+      for (const one of lanes) {
+        clearTimeout(one.timer);
+        one.timer = undefined;
+        one.failures = 0;
+      }
       await read();
       void flush();
     },
-    async add(entry: Omit<Entry, "id" | "key" | "owner" | "at">): Promise<Entry> {
+    async add(entry: Omit<Entry, "id" | "key" | "owner" | "at">, pages?: Pages): Promise<Entry> {
       if (!owner) throw new Error("Nobody is signed in");
       const made: Entry = {
         ...entry,
@@ -214,6 +304,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
       };
       show([...entries, made]);
       loose.set(made.id, made);
+      if (pages) loosePages.set(made.id, pages);
       await put(made);
       tellOthers();
       void flush();
@@ -224,6 +315,9 @@ export function createOutbox(shelf: Shelf = browserShelf) {
      * already sent, and only another entry can undo it.
      */
     async takeBack(id: string): Promise<boolean> {
+      const found = await current(id);
+      const mine = lanes.find(({ takes }) => found && takes(found));
+      if (!mine) return false;
       const act = async (nobodySends: boolean) => {
         const found = await current(id);
         if (!found) return false;
@@ -237,8 +331,8 @@ export function createOutbox(shelf: Shelf = browserShelf) {
         return true;
       };
       return navigator.locks
-        ? navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => act(!!lock))
-        : act(!running);
+        ? navigator.locks.request(mine.lock, { ifAvailable: true }, (lock) => act(!!lock))
+        : act(!mine.running);
     },
     /**
      * Asks for a refused one again: the driver has seen why, and means it. The server remembers its answer
@@ -263,6 +357,7 @@ export function createOutbox(shelf: Shelf = browserShelf) {
     async clear() {
       for (const { id } of entries) {
         loose.delete(id);
+        loosePages.delete(id);
         await shelf.remove(id);
       }
       show([]);

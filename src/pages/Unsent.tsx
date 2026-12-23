@@ -2,6 +2,7 @@ import { useEntries, useOnline, useTitle } from "../context.js";
 import { type Entry, outbox } from "../outbox.js";
 import { Back } from "../shell/Shell.js";
 import { when } from "../time.js";
+import { money } from "../ui/money.js";
 
 const DELAY = {
   traffic: "traffic",
@@ -14,6 +15,8 @@ const DELAY = {
 };
 
 export function entryWords({ what, timezone, undone }: Entry): string {
+  if (what.kind === "paper")
+    return what.receipt ? `${what.label}, ${money(what.receipt.amount)}` : what.label;
   if (what.kind === "delay") return `Delayed, ${DELAY[what.reason]}`;
   const name = what.field === "actualArrival" ? "Arrived" : "Departed";
   if (undone && what.to) return `Undo: ${name.toLowerCase()} ${when(what.to, timezone)}`;
@@ -41,9 +44,7 @@ export function Unsent() {
           {entries.map((entry) => (
             <div key={entry.id} className="entry">
               <b>{entryWords(entry)}</b>
-              <small>
-                {entry.stopName}, trip {entry.tripNumber}
-              </small>
+              <small>{entry.stop ? `${entry.stopName}, trip ${entry.tripNumber}` : when(entry.at)}</small>
               {entry.problem ? (
                 <>
                   <p className="warn box">{entry.problem}</p>

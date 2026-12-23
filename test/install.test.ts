@@ -13,7 +13,7 @@ it.each([
 
 it.each([
   ["/trips/0199-a", "/trips/0199-a"],
-  ["/expenses/0199-a", undefined],
+  ["/invoices/0199-a", undefined],
   ["https://evil.example/trips/1", undefined],
   ["/trips/../x", undefined],
   [null, undefined],

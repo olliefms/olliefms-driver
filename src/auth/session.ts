@@ -15,6 +15,7 @@ import type { AppConfig } from "../config.js";
 import { forgetKept } from "../kept.js";
 import { ASKED_KEY, clearShown, dropPush, PUSH_KEY } from "../notices/push.js";
 import { outbox } from "../outbox.js";
+import { clearDrafts } from "../scan/draft.js";
 import { SEEN_BY_KEY, SEEN_KEY } from "../trips/seen.js";
 
 export type Me = Result<"me.get">;
@@ -204,6 +205,7 @@ export function createSession(config: AppConfig): Session {
       localStorage.removeItem(PUSH_KEY);
       localStorage.removeItem(ASKED_KEY);
       await outbox.clear();
+      await clearDrafts();
       await forgetKept();
       location.assign(next ?? "/");
     },
@@ -218,6 +220,7 @@ export function createSession(config: AppConfig): Session {
         localStorage.removeItem(ASKED_KEY);
         // Where it ended by itself, what waits is sent when the same person is back.
         void outbox.clear();
+        void clearDrafts();
       }
       changed();
     },
