@@ -1,6 +1,7 @@
 import { OllieApiError, type OllieClient, OllieNetworkError } from "@olliefms/sdk";
 import { QueryClient } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
+import type { Paper } from "../src/outbox.js";
 import { createOutbox, type Entry } from "../src/outbox.js";
 import { sendEntry } from "../src/send.js";
 import { stop, trip } from "./trips.js";
@@ -58,6 +59,7 @@ it("sends again what it held back, once the driver has seen why", async () => {
   const rows = new Map<string, Entry>();
   const box = createOutbox({
     all: async () => [...rows.values()],
+    pages: async () => undefined,
     put: async (one) => !!rows.set(one.id, one),
     remove: async (id) => rows.delete(id),
   });
@@ -94,4 +96,122 @@ it("waits out a lost connection, a busy server and an ended sign-in, and keeps a
   for (const error of [lost, answer(503, "x"), answer(429, "x"), answer(401, "x")])
     expect(await send(failing(error), entry())).toBe("later");
   expect(await send(failing(answer(409, "stop-order")), entry())).toEqual({ refused: "Not in order." });
+});
+
+const receipt: Paper = {
+  kind: "paper",
+  type: "fuel_receipt",
+  label: "Fuel",
+  note: null,
+  receipt: {
+    category: "fuel",
+    amount: 412.6,
+    paidBy: "company",
+    vendor: "Loves",
+    on: null,
+    gallons: 100,
+    fuel: "def",
+    state: "TN",
+  },
+};
+async function* those(...items: unknown[]) {
+  yield* items;
+}
+const office = (more = {}) => {
+  const documents = { create: vi.fn(async () => ({ id: "d" })) };
+  const expenses = {
+    create: vi.fn(async () => ({ id: "e" })),
+    listAll: vi.fn(() => those()),
+    resubmit: vi.fn(async () => ({})),
+    update: vi.fn(async () => ({})),
+    get: vi.fn(async () => ({ status: "rejected", notes: "Pump 4" })),
+    ...more,
+  };
+  return { documents, expenses, client: { documents, expenses } as unknown as OllieClient };
+};
+const paper = (what: Paper, more: Partial<Entry> = {}) => entry({ what, stop: "", trip: "", ...more });
+const photos = async () => [new ArrayBuffer(3)];
+
+it("enters a receipt, then files its paper with it", async () => {
+  const { client, documents, expenses } = office();
+  const queries = new QueryClient();
+  const half = await sendEntry(client, queries, paper(receipt), photos);
+  expect(expenses.create).toHaveBeenCalledWith(
+    expect.objectContaining({ amount: 412.6, quantity: 100, fuelType: "def", jurisdiction: "TN" }),
+    { idempotencyKey: "k" },
+  );
+  expect(half).toEqual({ next: { ...receipt, expense: "e" } });
+  expect(await sendEntry(client, queries, paper((half as { next: Paper }).next), photos)).toBe("done");
+  expect(expenses.create).toHaveBeenCalledOnce();
+  expect(documents.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      metadata: { type: "fuel_receipt", notes: null, links: [{ kind: "expense", id: "e" }] },
+    }),
+    { idempotencyKey: "k" },
+  );
+});
+
+it("does not ask for the same money twice, days later", async () => {
+  const same = {
+    id: "mine",
+    documentIds: [],
+    submittedBy: "dale",
+    category: "fuel",
+    amount: 412.6,
+    vendor: "Loves",
+  };
+  const { client, expenses } = office({ listAll: () => those({ ...same, amount: 5 }, same) });
+  const old = paper(receipt, { tried: true, at: Date.now() - 3 * 86_400_000 });
+  expect(await sendEntry(client, new QueryClient(), old, photos)).toEqual({
+    next: { ...receipt, expense: "mine" },
+  });
+  expect(expenses.create).not.toHaveBeenCalled();
+});
+
+it("puts a lumper on the trip whose stop was chosen, not the one that has begun since", async () => {
+  const { client, expenses } = office();
+  await sendEntry(client, new QueryClient(), entry({ what: receipt }), photos);
+  expect(expenses.create).toHaveBeenCalledWith(expect.objectContaining({ tripId: "t" }), expect.anything());
+});
+
+it("files a POD to its stop, and says when its photos are gone", async () => {
+  const { client, documents } = office();
+  const pod = entry({ what: { kind: "paper", type: "pod", label: "POD", note: "2 short" } });
+  expect(await sendEntry(client, new QueryClient(), pod, photos)).toBe("done");
+  expect(documents.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      metadata: { type: "pod", notes: "2 short", links: [{ kind: "tripStop", id: "a" }] },
+    }),
+    { idempotencyKey: "k" },
+  );
+  expect(await sendEntry(client, new QueryClient(), pod)).toEqual({
+    refused: expect.stringContaining("Scan it again"),
+  });
+});
+
+it("sends a rejected receipt back, as it was or with another amount, once", async () => {
+  const again = (amount: number | null): Paper => ({
+    ...receipt,
+    receipt: undefined as never,
+    note: "See page 2",
+    expense: "e",
+    uploaded: true,
+    again: { amount },
+  });
+  const one = office();
+  expect(await sendEntry(one.client, new QueryClient(), paper(again(null)))).toBe("done");
+  expect(one.expenses.resubmit).toHaveBeenCalledWith("e", { note: "See page 2" }, { idempotencyKey: "k" });
+  expect(await sendEntry(one.client, new QueryClient(), paper(again(20)))).toBe("done");
+  expect(one.expenses.update).toHaveBeenCalledWith(
+    "e",
+    { amount: 20, notes: "Pump 4. See page 2" },
+    { idempotencyKey: "k" },
+  );
+  const sent = office({ get: async () => ({ status: "submitted" }) });
+  expect(await sendEntry(sent.client, new QueryClient(), paper(again(null)))).toBe("done");
+  expect(sent.expenses.resubmit).not.toHaveBeenCalled();
+  const decided = office({ get: async () => ({ status: "approved" }) });
+  expect(await sendEntry(decided.client, new QueryClient(), paper(again(20)))).toEqual({
+    refused: expect.stringContaining("decided"),
+  });
 });

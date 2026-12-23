@@ -378,6 +378,48 @@ main > div > small {
   border-top: 1px solid var(--border);
 }
 
+.shots,
+.shots ol,
+.shots > div:not(.two) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shots ol {
+  flex-flow: row wrap;
+  list-style: none;
+}
+.shots li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: calc(33.3% - 6px);
+}
+.shots li > :first-child {
+  height: 130px;
+  width: 100%;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.shots label {
+  position: relative;
+}
+.shots input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+.shots label:focus-within {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.paper {
+  max-width: 100%;
+  border: 1px solid var(--border);
+}
+
 /* Forms */
 .field,
 .clock label {
@@ -386,7 +428,8 @@ main > div > small {
   gap: 6px;
   font-weight: 600;
 }
-input:not([type="radio"]) {
+input:not([type="radio"], [type="file"]),
+select {
   width: 100%;
   min-height: 48px;
   padding: 0 12px;
@@ -394,6 +437,7 @@ input:not([type="radio"]) {
   border-radius: 12px;
   background: var(--surface);
   color: var(--text);
+  font: inherit;
 }
 .clock output {
   font-size: 2.75rem;

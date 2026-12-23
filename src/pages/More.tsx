@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
 import { useInstallState } from "../install.js";
 import { PhoneAlerts } from "../notices/PhoneAlerts.js";
+import { readDraft, useDraft } from "../scan/draft.js";
 import { type Appearance, appearance, setAppearance } from "../theme/apply.js";
 import { InstallSteps } from "./InstallSteps.js";
 
@@ -69,7 +70,13 @@ export function More() {
 
 function SignOut() {
   const { session } = useApp();
-  const waiting = useEntries().length;
+  const me = useMe().id;
+  const draft = useDraft(me);
+  useEffect(() => {
+    void readDraft(me);
+  }, [me]);
+  // Photos taken and not sent are one more.
+  const waiting = useEntries().length + (draft?.length ? 1 : 0);
   const [asks, setAsks] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unreached, setUnreached] = useState(false);

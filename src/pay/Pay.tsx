@@ -1,0 +1,121 @@
+import { can } from "@olliefms/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { useApp, useEntries, useMe, useTitle } from "../context.js";
+import { DAY, dayOf } from "../time.js";
+import { money } from "../ui/money.js";
+import { categoryOf, dated, period, verdict } from "./model.js";
+
+export function Pay() {
+  useTitle("Pay");
+  const me = useMe();
+  const [asked, ask] = useSearchParams();
+  const tabs = [
+    ...(can(me, "settlements.list") ? [["statements", "Statements"]] : []),
+    ...(can(me, "expenses.list") ? [["receipts", "Receipts"]] : []),
+  ] as [string, string][];
+  const [show, setShow] = useState(
+    () => tabs.find(([value]) => value === asked.get("show"))?.[0] ?? tabs[0]?.[0],
+  );
+  return (
+    <>
+      <h1>Pay</h1>
+      {tabs.length > 1 && (
+        <fieldset className="chips two" aria-label="Show">
+          {tabs.map(([value, label]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="show"
+                checked={show === value}
+                onChange={() => {
+                  setShow(value);
+                  // For the way back from one of them.
+                  ask({ show: value }, { replace: true });
+                }}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {show === "statements" && <Statements />}
+      {show === "receipts" && <Receipts />}
+    </>
+  );
+}
+
+function Statements() {
+  const { client } = useApp().session;
+  const { data, error } = useQuery({
+    queryKey: ["statements", "list"],
+    queryFn: async () => (await client.settlements.list({ limit: 52 })).items,
+  });
+  if (!data) return error ? <p className="card">{error.message}</p> : <p className="dim">Loading…</p>;
+  return (
+    <section className="card list" aria-label="Statements">
+      {data.length === 0 && <p>None yet. You'll get an alert when one is approved.</p>}
+      {data.map((one) => (
+        <Link key={one.id} className="row" to={`/pay/statements/${one.id}`}>
+          <span>
+            <b>{period(one)}</b>
+            <small>
+              {one.payment ? `Paid ${dated(one.payment.paidOn)}` : `Pay day ${dated(one.payDate)}`}
+            </small>
+          </span>
+          <span>{money(one.netPay)}</span>
+        </Link>
+      ))}
+    </section>
+  );
+}
+
+const BACK = 120;
+
+function Receipts() {
+  const { client } = useApp().session;
+  const waiting = useEntries().filter(({ what }) => what.kind === "paper" && (what.receipt || what.again));
+  const { data, error } = useQuery({
+    queryKey: ["receipts", "list"],
+    queryFn: async () => {
+      const all = [];
+      for await (const one of client.expenses.listAll({ from: dayOf(Date.now() - BACK * DAY), limit: 100 }))
+        all.push(one);
+      return all.reverse();
+    },
+  });
+  // One whose photos are still on their way shows once, as waiting.
+  const here = data?.filter(
+    ({ id }) => !waiting.some(({ what }) => what.kind === "paper" && what.expense === id),
+  );
+  return (
+    <section className="card list" aria-label="Receipts">
+      {waiting.map(({ id, what, problem }) => (
+        <Link key={id} className="row" to="/unsent">
+          <b>
+            {what.kind === "paper" && what.label}
+            {what.kind === "paper" && what.receipt && `, ${money(what.receipt.amount)}`}
+          </b>
+          <span className="warn">{problem ? "Not accepted" : "Waiting to send"}</span>
+        </Link>
+      ))}
+      {here?.map((one) => {
+        const { says, tone } = verdict(one);
+        return (
+          <Link key={one.id} className="row" to={`/pay/receipts/${one.id}`}>
+            <span>
+              <b>
+                {categoryOf(one)}, {money(one.amount)}
+              </b>
+              <small>{[one.vendor, dated(one.incurredOn)].filter(Boolean).join(", ")}</small>
+            </span>
+            <span className={{ good: "good", watch: "warn", plain: "" }[tone]}>{says}</span>
+          </Link>
+        );
+      })}
+      {here?.length === 0 && !waiting.length && <p>None yet. Scan a receipt to send it.</p>}
+      {!data && (error ? <p>{error.message}</p> : <p className="dim">Loading…</p>)}
+    </section>
+  );
+}

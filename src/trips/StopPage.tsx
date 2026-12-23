@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { useNow, useTitle } from "../context.js";
+import { Papers } from "../scan/Papers.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { ago, when } from "../time.js";
 import { appointment, appointmentName, kindOf, mayRecord, numberOf, SERVICE, warnings } from "./model.js";
@@ -104,6 +105,7 @@ export function StopPage() {
           {details.length > 0 && <p className="dim">{details.join(". ")}</p>}
         </section>
       )}
+      <Papers trip={trip} stop={stop} />
       {!!stop.facility?.contacts.length && (
         <section className="card list" id="contacts" aria-label="Contacts">
           <h2>Call</h2>

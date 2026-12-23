@@ -19,7 +19,12 @@ import { About } from "./pages/About.js";
 import { More } from "./pages/More.js";
 import { NotADriver, Notice, SignedOut } from "./pages/SignedOut.js";
 import { Unsent } from "./pages/Unsent.js";
+import { Pay } from "./pay/Pay.js";
+import { ReceiptPage } from "./pay/ReceiptPage.js";
+import { Statement } from "./pay/Statement.js";
 import { tell } from "./problem.js";
+import { PaperPage } from "./scan/PaperPage.js";
+import { Scan } from "./scan/Scan.js";
 import { sendEntry } from "./send.js";
 import { Plain, Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
@@ -82,7 +87,7 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
   useEffect(() => keepCopy(queries, session.signInId), [queries, session]);
   useEffect(() => {
     const client = session.clientNow();
-    void outbox.open(me.id, (entry) => sendEntry(client, queries, entry));
+    void outbox.open(me.id, (entry, pages) => sendEntry(client, queries, entry, pages));
     return () => void outbox.open(null);
   }, [me.id, session, queries]);
   useAlertsLive(me);
@@ -109,6 +114,11 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
           <Route path="/trips/:trip/stops/:stop/delayed" element={<Delayed />} />
           <Route path="/trips/:trip/stops/:stop/arrival" element={<StopTime field="actualArrival" />} />
           <Route path="/trips/:trip/stops/:stop/departure" element={<StopTime field="actualDeparture" />} />
+          <Route path="/scan" element={<Scan />} />
+          <Route path="/papers/:paper" element={<PaperPage />} />
+          <Route path="/pay" element={<Pay />} />
+          <Route path="/pay/statements/:statement" element={<Statement />} />
+          <Route path="/pay/receipts/:receipt" element={<ReceiptPage />} />
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/open" element={<OpenAlert />} />
           <Route path="/unsent" element={<Unsent />} />

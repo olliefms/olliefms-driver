@@ -1,18 +1,24 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createOutbox, type Entry, type Outcome, type Shelf } from "../src/outbox.js";
+import { createOutbox, type Entry, type Outcome, type Pages, type Shelf } from "../src/outbox.js";
 
 function shelf(): Shelf & { rows: Map<string, Entry>; full: boolean } {
   const rows = new Map<string, Entry>();
+  const photos = new Map<string, Pages>();
   return {
     rows,
     full: false,
     all: async () => [...rows.values()].sort((a, b) => a.at - b.at),
-    async put(entry) {
+    pages: async (id) => photos.get(id),
+    async put(entry, pages) {
       if (this.full) return false;
       rows.set(entry.id, entry);
+      if (pages) photos.set(entry.id, pages);
       return true;
     },
-    remove: async (id) => rows.delete(id),
+    async remove(id) {
+      photos.delete(id);
+      return rows.delete(id);
+    },
   };
 }
 const arrival = (stop: string) => ({
@@ -168,4 +174,144 @@ it("still sends, and says so, when the browser can't write it down", async () =>
   await vi.advanceTimersByTimeAsync(10_000);
   expect(box.entries()).toEqual([]);
   expect(box.loose()).toBe(false);
+});
+
+const pod = {
+  ...arrival("a"),
+  what: { kind: "paper" as const, type: "pod" as const, label: "POD", note: null },
+};
+const photo = [new ArrayBuffer(3)];
+
+it("holds up no arrival for a slow upload", async () => {
+  const box = createOutbox(shelf());
+  const sent: string[] = [];
+  await box.open("dale", ({ what }) => {
+    sent.push(what.kind);
+    return what.kind === "paper" ? new Promise(() => {}) : Promise.resolve("done");
+  });
+  await box.add(pod, photo);
+  await settle();
+  await box.add(arrival("a"));
+  await settle();
+  expect(sent).toEqual(["paper", "time"]);
+  expect(box.entries().map(({ what }) => what.kind)).toEqual(["paper"]);
+});
+
+it("goes on from where a half done one was, under a new key, and forgets the photos at the end", async () => {
+  const kept = shelf();
+  const box = createOutbox(kept);
+  const seen: [boolean | undefined, number | undefined, string][] = [];
+  await box.open("dale", async ({ what, key }, pages) => {
+    if (what.kind !== "paper") return "done";
+    seen.push([what.uploaded, (await pages())?.length, key]);
+    return what.uploaded ? "done" : { next: { ...what, uploaded: true } };
+  });
+  const { id } = await box.add(pod, photo);
+  await settle();
+  expect(seen.map(([uploaded, pages]) => [uploaded, pages])).toEqual([
+    [undefined, 1],
+    [true, 1],
+  ]);
+  expect(seen[0]?.[2]).not.toBe(seen[1]?.[2]);
+  expect(await kept.pages(id)).toBeUndefined();
+  expect(box.entries()).toEqual([]);
+});
+
+it("sends photos the browser had no room for", async () => {
+  const kept = shelf();
+  kept.full = true;
+  const box = createOutbox(kept);
+  const how = vi.fn(async (_: Entry, pages: () => Promise<Pages | undefined>): Promise<Outcome> => {
+    expect(await pages()).toEqual(photo);
+    return "done";
+  });
+  await box.open("dale", how);
+  await box.add(pod, photo);
+  await settle();
+  expect(how).toHaveBeenCalledOnce();
+  expect(box.entries()).toEqual([]);
+});
+
+it("goes on when the phone fills up half way, and asks for nothing twice", async () => {
+  const kept = shelf();
+  const box = createOutbox(kept);
+  const steps: string[] = [];
+  await box.open("dale", async ({ what }) => {
+    steps.push(what.kind === "paper" && what.uploaded ? "last" : "first");
+    if (steps.length > 5) throw new Error("around and around");
+    kept.full = true;
+    return what.kind === "paper" && !what.uploaded
+      ? { next: { ...what, uploaded: true } }
+      : { refused: "No." };
+  });
+  await box.add(pod, photo);
+  await settle();
+  expect(steps).toEqual(["first", "last"]);
+  expect(box.entries()).toMatchObject([{ problem: "No." }]);
+  // Once there is room it is written down, without having to go anywhere.
+  kept.full = false;
+  const safe = box.safe(box.entries()[0]?.id ?? "");
+  await box.flush();
+  await safe;
+  expect([...kept.rows.values()]).toMatchObject([{ problem: "No." }]);
+});
+
+it("does not send again what is done but won't come off the shelf", async () => {
+  const kept = shelf();
+  kept.remove = async () => false;
+  const box = createOutbox(kept);
+  const how = vi.fn(async (): Promise<Outcome> => "done");
+  await box.open("dale", how);
+  await box.add(arrival("a"));
+  await settle();
+  await box.flush();
+  expect(how).toHaveBeenCalledOnce();
+  expect(box.entries()).toEqual([]);
+});
+
+it("still shows what waits when the browser's database doesn't answer", async () => {
+  const kept = shelf();
+  const box = createOutbox(kept);
+  await box.open("dale", async () => "later");
+  await box.add(arrival("a"));
+  await settle();
+  kept.all = async () => undefined;
+  await box.flush();
+  expect(box.entries()).toHaveLength(1);
+});
+
+it("tries the next paper when one can't go", async () => {
+  const box = createOutbox(shelf());
+  const sent: string[] = [];
+  await box.open("dale", async ({ stop }) => {
+    sent.push(stop);
+    return stop === "a" ? "later" : "done";
+  });
+  await box.add(pod, photo);
+  await box.add({ ...pod, stop: "b" }, photo);
+  await settle();
+  expect(sent).toContain("b");
+  expect(box.entries().map(({ stop }) => stop)).toEqual(["a"]);
+});
+
+it("clears one person's entries, also when they can't be shown, and leaves the next one's", async () => {
+  const kept = shelf();
+  const box = createOutbox(kept);
+  for (const who of ["dale", "priya"]) {
+    await box.open(who, async () => "later");
+    await box.add(pod, photo);
+  }
+  await box.open(null);
+  expect(await box.count("dale")).toBe(1);
+  await box.clear("dale");
+  expect([...kept.rows.values()].map(({ owner }) => owner)).toEqual(["priya"]);
+});
+
+it("asks again only for one that was refused", async () => {
+  const box = createOutbox(shelf());
+  await box.open("dale", async () => "later");
+  const { id, key } = await box.add(arrival("a"));
+  await settle();
+  await box.retry(id);
+  expect(box.entries()[0]).toMatchObject({ key, tried: true });
 });

@@ -15,7 +15,7 @@ export function useAlerts() {
   return useQuery({
     queryKey: ["notices", "list"],
     enabled: allowed,
-    refetchInterval: 5 * MINUTE,
+    refetchInterval: MINUTE,
     queryFn: async () => (await client.notifications.list({ order: "newest", limit: MOST })).items,
   });
 }
@@ -46,7 +46,7 @@ export function useMarkRead() {
   });
 }
 
-/** An alert says that a trip changed, so the trips are read again with it. */
+/** An alert says that a trip changed, or money was decided on, so those are read again with it. */
 export function useAlertsLive(me: Me) {
   const { session } = useApp();
   const queries = useQueryClient();
@@ -54,9 +54,8 @@ export function useAlertsLive(me: Me) {
   useEffect(() => {
     if (!allowed) return;
     const read = () => {
-      queries.invalidateQueries({ queryKey: ["notices"] });
-      queries.invalidateQueries({ queryKey: ["trips"] });
-      queries.invalidateQueries({ queryKey: ["tips"] });
+      for (const about of ["notices", "trips", "tips", "receipts", "statements"])
+        queries.invalidateQueries({ queryKey: [about] });
     };
     let stopped = new AbortController();
     let since = Date.now();
@@ -78,11 +77,19 @@ export function useAlertsLive(me: Me) {
     };
     if (document.visibilityState === "visible") start();
     document.addEventListener("visibilitychange", turn);
-    addEventListener("online", read);
+    // One begun or broken without signal waits long before it tries again.
+    const back = () => {
+      if (document.visibilityState === "visible") {
+        stopped.abort();
+        start();
+      }
+      read();
+    };
+    addEventListener("online", back);
     return () => {
       stopped.abort();
       document.removeEventListener("visibilitychange", turn);
-      removeEventListener("online", read);
+      removeEventListener("online", back);
     };
   }, [allowed, session, queries]);
 }

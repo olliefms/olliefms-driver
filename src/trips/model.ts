@@ -121,6 +121,7 @@ export function withEntries(trip: Trip, entries: Entry[]): Trip {
     let next = stop;
     for (const { stop: id, what, undone } of mine) {
       if (id !== stop.id) continue;
+      if (what.kind === "paper") continue;
       const to = what.kind === "delay" ? null : undone ? what.was : what.to;
       if (what.kind === "delay") next = what.eta ? { ...next, eta: what.eta, etaOpensAt: null } : next;
       else if (what.field === "actualArrival")

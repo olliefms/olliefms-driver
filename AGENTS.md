@@ -13,6 +13,8 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - `src/kept.ts`: the copy of what was read, for opening with no signal. `src/db.ts`: the browser's database.
 - `src/trips/`: the trip and its stops. `model.ts` turns a trip into words. `withEntries` lays what waits to be
   sent over what was read. `seen.ts` finds what the office changed since the driver last looked.
+- `src/scan/`: photos of papers: taking them, making them smaller, guessing what they are, and a stop's papers.
+- `src/pay/`: statements, and receipts with what became of them.
 - `src/notices/`: alerts: the list, and Web Push. `public/push.js` is the service worker's part of it.
 - `src/shell/`: the frame, and the line that says what was just done.
 - `src/theme/`: themes, in the office app's format.
@@ -35,8 +37,13 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - **Words are short and standard,** and don't explain what the screen shows.
 - **A stop's times are shown on the stop's own clock.**
 - Raise `SHAPE` in `src/kept.ts` when a page needs something that an older kept copy lacks.
-- **No money is kept on the phone,** and nothing read as one person stays for the next: add new keys to `clear()` in
+- **Papers have a lane of their own in the outbox,** so a slow upload never holds up an arrival. Their photos are kept
+  beside the entry (`pages`), and a paper that takes several requests moves on a step at a time.
+- The server takes no driver's paper that belongs to nothing: link it to a stop, or enter the receipt first.
+- **No money is kept on the phone** but in a receipt that isn't sent yet, and nothing read as one person stays for the next: add new keys to `clear()` in
   `session.ts`. The two that outlast a sign-in that ended by itself, the outbox and `seen.ts`, know whose they are.
+- **Nothing the server sends stays in the browser's own cache:** both clients in `session.ts` fetch with `no-store`.
+- What can't be undone goes behind `ui/Sure.tsx`, which a double tap can't get through.
 - **Every server call goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
   it; then set `e2e/server-version` to the commit in its `spec/server.json`.
 - **No inline scripts or styles, and no other hosts:** the policy in the `Caddyfile` refuses them.

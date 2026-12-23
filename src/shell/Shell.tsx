@@ -1,7 +1,9 @@
+import { can } from "@olliefms/sdk";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
-import { useEntries, useOnline, useTitle } from "../context.js";
+import { useEntries, useMe, useOnline, useTitle } from "../context.js";
 import { useUnread } from "../notices/queries.js";
+import { outbox } from "../outbox.js";
 import { when } from "../time.js";
 import { useTrips } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
@@ -24,7 +26,7 @@ function Net() {
   if (waiting)
     return (
       <Link to="/unsent" className="net warn">
-        {waiting} waiting to send
+        {waiting} {outbox.loose() ? "waiting, keep the app open" : "waiting to send"}
       </Link>
     );
   if (out)
@@ -60,6 +62,7 @@ function Saying() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  const me = useMe();
   const unread = useUnread();
   const trips = useTrips();
   const trip = trips.current;
@@ -94,6 +97,18 @@ export function Shell({ children }: { children: ReactNode }) {
           <Icon name="trip" />
           Trip
         </NavLink>
+        {(can(me, "settlements.list") || can(me, "expenses.list")) && (
+          <NavLink to="/pay">
+            <Icon name="pay" />
+            Pay
+          </NavLink>
+        )}
+        {can(me, "documents.create") && (
+          <NavLink to="/scan">
+            <Icon name="scan" />
+            Scan
+          </NavLink>
+        )}
         <NavLink to="/alerts">
           <Icon name="alerts" />
           <span>Alerts{unread > 0 && <b className="count">{unread > 99 ? "99+" : unread}</b>}</span>

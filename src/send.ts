@@ -1,6 +1,6 @@
 import { OllieApiError, type OllieClient } from "@olliefms/sdk";
 import type { QueryClient } from "@tanstack/react-query";
-import type { Entry, Outcome } from "./outbox.js";
+import type { Entry, Outcome, Pages, Paper } from "./outbox.js";
 import { plain } from "./problem.js";
 import { refused } from "./save.js";
 import { DAY, MINUTE, when } from "./time.js";
@@ -21,10 +21,110 @@ async function show(queries: QueryClient, trip: Trip) {
   );
 }
 
+const next = (day: string, by: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY).toISOString().slice(0, 10);
+
+/** Sends a paper, a step at a time: the receipt it proves, its pages, and the word that it is sent back. */
+async function sendPaper(
+  client: OllieClient,
+  entry: Entry,
+  what: Paper,
+  pages: () => Promise<Pages | undefined>,
+): Promise<Outcome> {
+  const { key: idempotencyKey, stop } = entry;
+  const { receipt, expense, again, note } = what;
+  const forgotten = entry.tried && Date.now() - entry.at > REMEMBERED;
+  if (receipt && !expense) {
+    const { category, amount, paidBy, vendor, on, gallons, fuel, state } = receipt;
+    if (forgotten) {
+      // Money must not be asked for twice. One that got through before has no paper yet.
+      const day = on ?? new Date(entry.at).toISOString().slice(0, 10);
+      const near = client.expenses.listAll({ from: next(day, -1), to: next(day, 1), limit: 100 });
+      for await (const one of near)
+        if (
+          !one.documentIds.length &&
+          one.submittedBy === entry.owner &&
+          one.category === category &&
+          one.amount === amount &&
+          one.vendor === vendor
+        )
+          return { next: { ...what, expense: one.id } };
+    }
+    const made = await client.expenses.create(
+      {
+        category,
+        amount,
+        paidBy,
+        vendor,
+        notes: note,
+        // With the moment, the server finds the truck, and the trip where the driver named no stop.
+        ...(entry.trip ? { tripId: entry.trip } : {}),
+        ...(on ? { incurredOn: on } : { incurredAt: new Date(entry.at).toISOString() }),
+        ...(gallons ? { quantity: gallons, unit: "gal" } : {}),
+        ...(fuel ? { fuelType: fuel } : {}),
+        ...(state ? { jurisdiction: state } : {}),
+      },
+      { idempotencyKey },
+    );
+    return { next: { ...what, expense: made.id } };
+  }
+  if (!what.uploaded) {
+    const data = await pages();
+    if (!data?.length) return { refused: "The photos are no longer on this phone. Scan it again." };
+    if (forgotten && !again) {
+      const there = expense
+        ? (await client.expenses.get(expense)).documentIds.length > 0
+        : (await client.documents.list({ tripStopId: stop, type: what.type, limit: 100 })).items.some(
+            (one) =>
+              one.uploadedBy === entry.owner &&
+              one.pages.length === data.length &&
+              Date.parse(one.createdAt) >= entry.at,
+          );
+      if (there) return "done";
+    }
+    const links = [
+      ...(stop ? [{ kind: "tripStop" as const, id: stop }] : []),
+      ...(expense ? [{ kind: "expense" as const, id: expense }] : []),
+    ];
+    await client.documents.create(
+      { metadata: { type: what.type, notes: expense ? null : note, links }, pages: data },
+      { idempotencyKey },
+    );
+    return again ? { next: { ...what, uploaded: true } } : "done";
+  }
+  if (again && expense) {
+    const { status, notes } = await client.expenses.get(expense);
+    // It was sent back already.
+    if (status === "submitted") return "done";
+    if (status !== "rejected") return { refused: "The office has decided on this receipt again meanwhile." };
+    if (again.amount === null) await client.expenses.resubmit(expense, { note }, { idempotencyKey });
+    else
+      await client.expenses.update(
+        expense,
+        { amount: again.amount, ...(note ? { notes: notes ? `${notes}. ${note}` : note } : {}) },
+        { idempotencyKey },
+      );
+  }
+  return "done";
+}
+
 /** Sends one entry, and says what became of it. */
-export async function sendEntry(client: OllieClient, queries: QueryClient, entry: Entry): Promise<Outcome> {
+export async function sendEntry(
+  client: OllieClient,
+  queries: QueryClient,
+  entry: Entry,
+  pages: () => Promise<Pages | undefined> = async () => undefined,
+): Promise<Outcome> {
   const { what, trip, stop, key: idempotencyKey } = entry;
   try {
+    if (what.kind === "paper") {
+      const outcome = await sendPaper(client, entry, what, pages);
+      if (outcome === "done") {
+        queries.invalidateQueries({ queryKey: ["papers"] });
+        queries.invalidateQueries({ queryKey: ["receipts"] });
+      }
+      return outcome;
+    }
     if (what.kind === "delay") {
       if (entry.tried && Date.now() - entry.at > REMEMBERED)
         return { refused: "It may have been sent already. Check with dispatch." };
@@ -67,7 +167,12 @@ export async function sendEntry(client: OllieClient, queries: QueryClient, entry
     return "done";
   } catch (e) {
     if (e instanceof OllieApiError && (e.status === 404 || e.code === "not-found"))
-      return { refused: "This trip is no longer yours." };
+      return {
+        refused:
+          what.kind === "paper" && what.expense
+            ? "This receipt is no longer there."
+            : "This trip is no longer yours.",
+      };
     // A sign-in that ended is no answer about the entry.
     if (e instanceof Error && refused(e) && !(e instanceof OllieApiError && e.status === 401)) {
       queries.invalidateQueries({ queryKey: ["trips"] });

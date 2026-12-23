@@ -92,6 +92,7 @@ test("a time the server turns down waits for the driver, and is never lost silen
   await page.getByRole("link", { name: "1 not accepted" }).click(SOON);
   await expect(page.getByRole("region", { name: "Entries" })).toContainText("Arrived");
   await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
   await expect(page.getByText("Everything is sent.")).toBeVisible();
 });
 
