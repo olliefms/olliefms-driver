@@ -32,9 +32,10 @@ function goes(page, path) {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const { id, path, entityKind, entityId } = event.notification.data ?? {};
+  const { id, path, selfPath, entityKind, entityId } = event.notification.data ?? {};
+  // `path` is the office's page. Where a driver has another, `selfPath` is that.
   const asked = new URLSearchParams();
-  for (const [name, value] of Object.entries({ id, path, kind: entityKind, of: entityId }))
+  for (const [name, value] of Object.entries({ id, path: selfPath ?? path, kind: entityKind, of: entityId }))
     if (value) asked.set(name, value);
   const to = `/open?${asked}`;
   event.waitUntil(

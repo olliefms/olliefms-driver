@@ -140,3 +140,22 @@ test("the permit book opens without signal, pages and all, and goes with the sig
   await expect(page.getByRole("button", { name: /^Sign in/ })).toBeVisible(SOON);
   expect(await pages()).toBe(0);
 });
+
+test("a trailer reported unsafe doesn't keep the other one on the truck", async ({ page }) => {
+  const world = await driverInTruck();
+  await office("PUT", `trucks/${world.truck.id}/trailers`, {
+    trailerIds: [world.first.id, world.second.id],
+  });
+  await signIn(page, world.username);
+  await page.getByRole("link", { name: /^Truck 12/ }).click();
+  await page.getByRole("link", { name: /None reported/ }).click();
+  await page.getByRole("radio", { name: new RegExp(`R1-${world.tag}`) }).check();
+  await page.getByRole("radio", { name: "Brakes" }).check();
+  await page.getByLabel("What's wrong").fill("Air leak");
+  await page.getByRole("radio", { name: "No", exact: true }).check();
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("All sent")).toBeVisible(SOON);
+  await page.goto("/truck");
+  await page.getByRole("button", { name: `Drop R2-${world.tag}` }).click();
+  await expect.poll(world.hooked, SOON).toEqual([world.first.id]);
+});
