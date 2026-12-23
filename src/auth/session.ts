@@ -16,7 +16,6 @@ import { forgetKept } from "../kept.js";
 import { ASKED_KEY, clearShown, dropPush, PUSH_KEY } from "../notices/push.js";
 import { outbox } from "../outbox.js";
 import { clearDraft } from "../scan/draft.js";
-import { SEEN_BY_KEY, SEEN_KEY } from "../trips/seen.js";
 
 export type Me = Result<"me.get">;
 
@@ -108,6 +107,8 @@ export interface Session {
 }
 
 export function createSession(config: AppConfig): Session {
+  // Kept by versions before the server told what changed on a trip.
+  for (const old of ["seen", "seen-by"]) localStorage.removeItem(`olliefms-driver.${old}`);
   const app = { server: config.server, clientId: config.clientId };
   const scope = `${config.clientId}@${config.server}`;
   const tokenKey = `olliefms-driver.tokens:${scope}`;
@@ -136,10 +137,6 @@ export function createSession(config: AppConfig): Session {
     localStorage.removeItem(tokenKey);
     localStorage.removeItem(idKey);
     localStorage.removeItem(meKey);
-  };
-  const clearSeen = () => {
-    localStorage.removeItem(SEEN_KEY);
-    localStorage.removeItem(SEEN_BY_KEY);
   };
 
   addEventListener("storage", (e) => {
@@ -204,7 +201,6 @@ export function createSession(config: AppConfig): Session {
         // Renewed a moment ago, then lost. What is left to do is on the sign-in page.
       }
       clear();
-      clearSeen();
       localStorage.removeItem(PUSH_KEY);
       localStorage.removeItem(ASKED_KEY);
       await outbox.clear(who);
@@ -219,7 +215,6 @@ export function createSession(config: AppConfig): Session {
       void clearShown();
       void forgetKept();
       if (!ended) {
-        clearSeen();
         localStorage.removeItem(PUSH_KEY);
         localStorage.removeItem(ASKED_KEY);
         // Where it ended by itself, what waits is sent when the same person is back.

@@ -38,7 +38,6 @@ import { Delayed } from "./trips/Delayed.js";
 import { Past } from "./trips/Past.js";
 import { StopPage } from "./trips/StopPage.js";
 import { StopTime } from "./trips/StopTime.js";
-import { claimSeen } from "./trips/seen.js";
 import { TipForm } from "./trips/TipForm.js";
 import { Home, TripPage } from "./trips/TripPage.js";
 import { useKeptBook } from "./truck/book.js";
@@ -112,7 +111,6 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
   // Set before anything below shows a time, and all of it anew when the person chooses another zone.
   const zone = me.preferences?.timeZone ?? null;
   setHere(zone);
-  claimSeen(me.id);
   // Inside, so that sending goes on while it is read.
   if (about) return <About />;
   if (asks.state === "wait") return <Notice title="Opening…" />;

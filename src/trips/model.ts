@@ -21,6 +21,8 @@ const KIND: Record<Stop["type"], string> = {
   waypoint: "Waypoint",
 };
 export const kindOf = (stop: Stop): string => KIND[stop.type];
+export const kindName = (type: string): string =>
+  Object.hasOwn(KIND, type) ? KIND[type as Stop["type"]] : type;
 
 export const SERVICE: Record<NonNullable<Stop["serviceType"]>, string> = {
   pre_loaded: "Preloaded",

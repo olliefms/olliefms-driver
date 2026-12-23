@@ -1,11 +1,10 @@
-import { can, OllieApiError } from "@olliefms/sdk";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { useApp, useEntries, useMe } from "../context.js";
-import { refused } from "../save.js";
+import { can } from "@olliefms/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useApp, useEntries, useMe, useNow } from "../context.js";
 import { MINUTE } from "../time.js";
-import { inOrder, isUnderWay, OPEN, type Trip, withEntries } from "./model.js";
-import { type Change, changes, look, onSeen, readSeen, setSeen } from "./seen.js";
+import { inOrder, OPEN, type Trip, withEntries } from "./model.js";
+import { type News, newsOf, unconfirmed } from "./news.js";
 
 /** The driver's open trips, with what is still to be sent already in them. */
 export function useTrips() {
@@ -67,61 +66,24 @@ export function useTips(trip: Trip | undefined) {
   }).data;
 }
 
-export interface News {
-  id: string;
-  number: string;
-  /** Empty where the whole trip went. */
-  changes: Change[];
-  over?: "canceled" | "taken back" | "no longer yours";
-}
-
-/** What the office changed on trips the driver has already seen, until the driver says "Got it". */
-export function useNews(): News[] {
+/** What the office changed on the driver's trips, until the driver says "Got it", which may not be sent yet. */
+export function useNews(): { news: News[]; known: boolean; error: Error | null } {
   const { client } = useApp().session;
   const { trips } = useTrips();
-  const seen = useSyncExternalStore(onSeen, readSeen);
-  // A trip is known from when it is first shown after being dispatched.
-  useEffect(() => {
-    for (const trip of trips ?? [])
-      if (isUnderWay(trip) && !readSeen()[trip.id]) setSeen(trip.id, look(trip));
-  }, [trips]);
-  const gone = trips ? Object.keys(seen).filter((id) => !trips.some((trip) => trip.id === id)) : [];
-  const ended = useQueries({
-    queries: gone.map((id) => ({
-      queryKey: ["trips", "one", id],
-      retry: false,
-      queryFn: () => client.trips.get(id),
-    })),
+  const entries = useEntries();
+  const now = useNow();
+  const { data, error } = useQuery({
+    queryKey: ["trips", "changes"],
+    enabled: can(useMe(), "me.tripChanges"),
+    refetchInterval: MINUTE,
+    queryFn: async () => (await client.me.tripChanges()).items,
   });
-  const closed = gone
-    .filter((_, i) => ["delivered", "completed"].includes(ended[i]?.data?.status ?? ""))
-    .join();
-  useEffect(() => {
-    // Run to its end: nothing to say.
-    for (const id of closed.split(",").filter(Boolean)) setSeen(id, undefined);
-  }, [closed]);
-  const out: News[] = [];
-  for (const trip of trips ?? []) {
-    const was = seen[trip.id];
-    if (!was) continue;
-    if (trip.status === "assigned" || trip.status === "planned")
-      out.push({ id: trip.id, number: trip.tripNumber, changes: [], over: "taken back" });
-    else {
-      const found = changes(was, look(trip));
-      if (found.length) out.push({ id: trip.id, number: trip.tripNumber, changes: found });
-    }
-  }
-  gone.forEach((id, i) => {
-    const { data, error } = ended[i] ?? {};
-    const number = seen[id]?.number ?? "";
-    if (data?.status === "cancelled") out.push({ id, number, changes: [], over: "canceled" });
-    else if (error instanceof OllieApiError && refused(error) && error.status !== 401)
-      out.push({ id, number, changes: [], over: "no longer yours" });
-  });
-  return out;
-}
-
-/** The driver has read it. */
-export function gotIt(news: News, trip: Trip | undefined) {
-  setSeen(news.id, trip && isUnderWay(trip) ? look(trip) : undefined);
+  const news = unconfirmed(data ?? [], entries).map((item) =>
+    newsOf(
+      item,
+      trips?.find(({ id }) => id === item.tripId),
+      now,
+    ),
+  );
+  return { news, known: data !== undefined, error };
 }

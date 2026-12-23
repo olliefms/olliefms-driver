@@ -12,7 +12,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
   decides what became of it. `src/trips/record.ts` is what the pages call.
 - `src/kept.ts`: the copy of what was read, for opening with no signal. `src/db.ts`: the browser's database.
 - `src/trips/`: the trip and its stops. `model.ts` turns a trip into words. `withEntries` lays what waits to be
-  sent over what was read. `seen.ts` finds what the office changed since the driver last looked.
+  sent over what was read. `news.ts` puts the changes that the server lists for the driver into words.
 - `src/scan/`: photos of papers: taking them, making them smaller, guessing what they are, and a stop's papers.
 - `src/pay/`: statements, and receipts with what became of them.
 - `src/notices/`: alerts: the list, and Web Push. `public/push.js` is the service worker's part of it.
@@ -45,7 +45,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - **Hours never say more than the log did.** "Since" is never filled in for the driver, since an old rest carried over makes a tired
   driver look rested; hours typed over 15 minutes before Save are asked for again; and the plan is hidden while hours wait to be sent.
 - **No money is kept on the phone** but in a receipt that isn't sent yet, and nothing read as one person stays for the next: add new keys to `clear()` in
-  `session.ts`. The two that outlast a sign-in that ended by itself, the outbox and `seen.ts`, know whose they are.
+  `session.ts`. The outbox outlasts a sign-in that ended by itself, and knows whose it is.
 - **Nothing the server sends stays in the browser's own cache:** both clients in `session.ts` fetch with `no-store`.
 - What can't be undone goes behind `ui/Sure.tsx`, which a double tap can't get through.
 - **Every server call goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds

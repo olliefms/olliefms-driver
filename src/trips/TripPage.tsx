@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useLocation, useParams } from "react-router";
 import { useNow, useTitle } from "../context.js";
 import { HoursRow } from "../hours/HoursPage.js";
 import { Back, Plain } from "../shell/Shell.js";
@@ -23,16 +23,16 @@ import {
   type Trip,
   warnings,
 } from "./model.js";
-import { type News, useNews, useTips, useTrip, useTrips } from "./queries.js";
+import { type News, sayChanges } from "./news.js";
+import { useNews, useTips, useTrip, useTrips } from "./queries.js";
 import { recordTime } from "./record.js";
 import { mapsLink, streetOf } from "./Site.js";
-import { sayChanges } from "./seen.js";
 
 /** What the app opens on: the stop ahead, and the rest of the trip under it. */
 export function Home() {
   useTitle("Your trip");
   const { trips, current, next, last, error, refetch } = useTrips();
-  const news = useNews();
+  const { news } = useNews();
   if (!trips)
     return error ? (
       <>
@@ -111,8 +111,10 @@ export function TripRow({ trip }: { trip: Trip }) {
 export function TripPage() {
   const { trip: id = "" } = useParams();
   const { trip, error } = useTrip(id);
-  const news = useNews().filter((one) => one.id === id);
+  const news = useNews().news.filter((one) => one.id === id);
   useTitle(trip ? `Trip ${trip.tripNumber}` : "Trip");
+  // One that went to somebody else can't be opened any more, only read about.
+  if (!trip && news.some(({ over }) => over)) return <Navigate to={`/trips/${id}/changes`} replace />;
   if (!trip) return error ? <Plain title="Can't open this trip">{<p>{error.message}</p>}</Plain> : null;
   return (
     <>
@@ -260,26 +262,27 @@ function Ahead({ trip, stop }: { trip: Trip; stop: Stop }) {
 
 /** Long enough that a second tap meant for Arrive doesn't also say that the truck has left. */
 const SETTLE = 2_000;
+const DOUBLE_TAP = 700;
 
 function Press({ trip, stop, last }: { trip: Trip; stop: Stop; last: boolean }) {
   const field = stop.actualArrival ? "actualDeparture" : "actualArrival";
   const which = `${stop.id} ${field}`;
-  const [ready, setReady] = useState<string>();
+  const [first] = useState(which);
+  // Ready at once where the app opens on it. From another page, such as "Got it", a second tap would press it.
+  const [ready, setReady] = useState(useLocation().key === "default" ? which : undefined);
   useEffect(() => {
-    const timer = setTimeout(() => setReady(which), SETTLE);
+    const timer = setTimeout(() => setReady(which), which === first ? DOUBLE_TAP : SETTLE);
     return () => {
       clearTimeout(timer);
       setReady(undefined);
     };
-  }, [which]);
-  // The page's first button is ready at once: only one that replaces another waits.
-  const [first] = useState(which);
+  }, [which, first]);
   const [pressed, setPressed] = useState<string>();
   return (
     <button
       type="button"
       className="button go big"
-      disabled={(which !== first && ready !== which) || pressed === which}
+      disabled={ready !== which || pressed === which}
       onClick={() => {
         setPressed(which);
         const at = Date.now();

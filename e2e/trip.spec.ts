@@ -135,12 +135,77 @@ test("an added and a moved stop show old beside new until the driver has read th
     ],
   });
   await page.getByRole("link", { name: /2 changes/ }).click(SOON);
-  await expect(page.getByText(`Relay, Tolliver ${world.tag}`)).toBeVisible();
+  await expect(page.getByText(`Tolliver ${world.tag}`)).toBeVisible();
   await expect(page.getByText("Moved")).toBeVisible();
   await expect(page.locator("s")).toHaveCount(1);
   await page.getByRole("button", { name: "Got it" }).click();
   await expect(page.getByRole("heading", { name: `Ridgeway ${world.tag}` })).toBeVisible();
   await expect(page.getByRole("link", { name: /2 changes/ })).toBeHidden();
+});
+
+test("Got it reaches dispatch once there is signal, and not for a change made meanwhile", async ({
+  page,
+  context,
+}) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  const notes = (words: string) => office("PATCH", `trips/${world.trip.id}`, { notes: words });
+  const waits = async () => (await world.read()).confirmations[0].waiting?.changes.length ?? 0;
+  await notes("Keep the reefer at 36.");
+  expect(await waits()).toBe(1);
+  await page.getByRole("link", { name: /Trip notes/ }).click(SOON);
+  await expect(page.getByText("Keep the reefer at 36.")).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Got it" }).click();
+  await expect(page.getByText("1 waiting to send")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Trip notes/ })).toBeHidden();
+  await notes("Keep the reefer at 38.");
+  await context.setOffline(false);
+  await expect(page.getByText("All sent")).toBeVisible(SOON);
+  expect((await world.read()).confirmations[0].confirmed.version).toBe(2);
+  await page.getByRole("link", { name: /Trip notes/ }).click(SOON);
+  await expect(page.getByText("Keep the reefer at 38.")).toBeVisible();
+  await page.getByRole("button", { name: "Got it" }).click();
+  await expect.poll(waits, SOON).toBe(0);
+});
+
+test("Got it is said to what was on the screen, and a second tap presses nothing else", async ({ page }) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  await office("PATCH", `trips/${world.trip.id}`, { notes: "First" });
+  await page.getByRole("link", { name: /Trip notes/ }).click(SOON);
+  await expect(page.getByText("First")).toBeVisible();
+  const read = page.waitForResponse((one) => one.url().endsWith("/v1/me/trip-changes") && one.ok(), SOON);
+  await office("PATCH", `trips/${world.trip.id}`, { notes: "Second" });
+  expect((await (await read).json()).items[0].version).toBe(3);
+  await expect(page.getByText("First")).toBeVisible();
+  const box = await page.getByRole("button", { name: "Got it" }).boundingBox();
+  if (!box) throw new Error("no button");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(x, y);
+  await page.waitForTimeout(150);
+  await page.mouse.click(x, y);
+  await expect.poll(async () => (await world.read()).confirmations[0].confirmed?.version, SOON).toBe(2);
+  await expect(page.getByRole("link", { name: /Trip notes/ })).toBeVisible(SOON);
+  expect((await world.read()).stops[0].actualArrival).toBeNull();
+});
+
+test("a trip given to somebody else can still be read about and confirmed", async ({ page }) => {
+  const world = await driverWithTrip();
+  await signIn(page, world.username);
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  const other = await driverWithTrip({ dispatched: false });
+  await office("PATCH", `trips/${world.trip.id}`, { driverId: other.driver.id });
+  await expect(page.getByRole("link", { name: `Trip T-${world.tag} no longer yours` })).toBeVisible(SOON);
+  // As a tap on the alert does.
+  await page.goto(`/open?path=/trips/${world.trip.id}`);
+  await expect(page.getByRole("heading", { name: `Trip T-${world.tag} no longer yours` })).toBeVisible();
+  await page.getByRole("button", { name: "Got it" }).click();
+  await expect(page.getByRole("heading", { name: "No trip yet" })).toBeVisible();
+  await expect(page.getByText("All sent")).toBeVisible(SOON);
+  await expect(page.getByRole("link", { name: /no longer yours/ })).toBeHidden();
 });
 
 test("a canceled trip says so, and an alert opens it", async ({ page }) => {

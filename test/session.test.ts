@@ -60,9 +60,11 @@ it("keeps who is signed in until they leave, and never an answer that comes too 
   });
   await first;
 
+  localStorage.setItem("olliefms-driver.seen", "{}");
+  createSession(config);
+  expect(localStorage.getItem("olliefms-driver.seen")).toBeNull();
   const late = session.readMe();
   await new Promise((resolve) => setTimeout(resolve, 20));
-  localStorage.setItem("olliefms-driver.seen", "{}");
   session.forget();
   answer(me());
   await late;
