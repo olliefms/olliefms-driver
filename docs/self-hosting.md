@@ -279,6 +279,9 @@ Send drivers the app's address. It takes them through three steps:
 - **Late alerts on Android.** Android can keep the browser asleep, and alerts then come only once it is opened, also for
   the installed app, which gets them through the browser it was installed with. Set that browser's battery use to
   Unrestricted: phone Settings, Apps, the browser, Battery. The app says so where alerts are turned on.
+- **Brave.** It comes with push turned off, and alerts can't be turned on until the driver turns on "Use Google services
+  for push messaging" in Brave's privacy settings (`brave://settings/privacy` on a computer) and restarts it. The app says so. Chrome needs
+  no such change.
 - **Pay.** Alerts about pay and receipts say the amount, also on the lock screen.
   The app keeps nothing about pay on the phone, except receipts that aren't sent yet.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.

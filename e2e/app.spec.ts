@@ -53,6 +53,22 @@ test("the first sign-in asks once to show alerts on the phone", async ({ page, c
   await expect(page.getByRole("button", { name: "Turn on alerts" })).toBeVisible();
 });
 
+test("Brave's refusal of push comes with what to change", async ({ page, context }) => {
+  await context.grantPermissions(["notifications"], { origin: APP });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "brave", { value: {} });
+    PushManager.prototype.subscribe = async () => {
+      throw new DOMException("Registration failed - push service error", "AbortError");
+    };
+  });
+  const world = await driverWithTrip();
+  await signIn(page, world.username, { asked: true });
+  await expect(page.getByText("Settings, Apps, Brave, Battery")).toBeVisible();
+  await page.getByRole("button", { name: "Turn on alerts" }).click();
+  await expect(page.getByRole("alert")).toContainText("Use Google services for push messaging");
+  await expect(page.getByRole("button", { name: "Turn on alerts" })).toBeEnabled();
+});
+
 test("a demo that refuses alerts lets the driver on without a word", async ({ page, context }) => {
   await context.grantPermissions(["notifications"], { origin: APP });
   await page.addInitScript(standIn);

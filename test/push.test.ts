@@ -2,7 +2,16 @@ import { readFileSync } from "node:fs";
 import type { OllieClient } from "@olliefms/sdk";
 import { expect, it, vi } from "vitest";
 import { arrived, type Notice } from "../src/notices/model.js";
-import { dropLeft, dropPush, keepPush, noted, PUSH_KEY, setNoted } from "../src/notices/push.js";
+import {
+  browserName,
+  dropLeft,
+  dropPush,
+  keepPush,
+  noted,
+  PUSH_KEY,
+  setNoted,
+  turnOn,
+} from "../src/notices/push.js";
 
 /** Presses an alert with the app closed, and gives the address it opens. */
 async function pressed(data: object): Promise<string> {
@@ -136,4 +145,32 @@ it("never goes back to an older alert as the last one dealt with", () => {
   setNoted("me", 5);
   expect(noted("me")).toBe(9);
   expect(noted("other")).toBeUndefined();
+});
+
+it("says what to change where the browser refuses push, which Brave does as it comes", async () => {
+  const { client } = phone();
+  const { pushManager } = (await navigator.serviceWorker.ready) as unknown as {
+    pushManager: { subscribe: () => Promise<unknown> };
+  };
+  const fails = (e: Error) => {
+    pushManager.subscribe = async () => {
+      throw e;
+    };
+  };
+  vi.stubGlobal("Notification", { permission: "granted", requestPermission: async () => "granted" });
+  localStorage.clear();
+  fails(new DOMException("Registration failed - push service error", "AbortError"));
+  await expect(turnOn(client, "me", "BAECAw")).rejects.toThrow("This browser can't reach its push service.");
+  // Not wanted yet, so no page says that they stopped.
+  expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+  Object.defineProperty(navigator, "brave", { configurable: true, value: {} });
+  try {
+    await expect(turnOn(client, "me", "BAECAw")).rejects.toThrow("Use Google services for push messaging");
+    expect(browserName()).toBe("Brave");
+    expect(browserName("Mozilla/5.0 (Linux; Android 14) Chrome/161.0 Mobile")).toBe("Chrome");
+    fails(new Error("Something else"));
+    await expect(turnOn(client, "me", "BAECAw")).rejects.toThrow("Something else");
+  } finally {
+    delete (navigator as { brave?: unknown }).brave;
+  }
 });

@@ -66,12 +66,24 @@ const madeWith = (subscription: PushSubscription, key: string) => {
   return has.length === wanted.length && has.every((byte, i) => byte === wanted[i]);
 };
 
+/** Brave calls itself Chrome, except here. */
+const isBrave = () => "brave" in navigator;
+
+/** The browser's own words say only that it was aborted. Brave ships with Google's push service off. */
+const refused = () =>
+  new Error(
+    isBrave()
+      ? 'Brave couldn\\'t reach its push service. In Brave\'s privacy settings, turn on "Use Google services for push messaging", restart Brave, then turn on alerts here again. Or use this app in Chrome.'
+      : "This browser can't reach its push service. Try again, or use this app in another browser.",
+  );
+
 async function subscribe(client: OllieClient, key: string) {
   const worker = await navigator.serviceWorker.ready;
-  const made = await worker.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: bytes(key),
-  });
+  const made = await worker.pushManager
+    .subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) })
+    .catch((e: unknown) => {
+      throw (e as Partial<DOMException> | undefined)?.name === "AbortError" ? refused() : e;
+    });
   const { endpoint, keys } = made.toJSON();
   try {
     await client.push.subscribe({
@@ -88,7 +100,10 @@ async function subscribe(client: OllieClient, key: string) {
 const LONGEST = 20_000;
 const late = () =>
   new Promise<never>((_, reject) =>
-    setTimeout(() => reject(new Error("This phone's push service didn't answer. Try again.")), LONGEST),
+    setTimeout(
+      () => reject(isBrave() ? refused() : new Error("This phone's push service didn't answer. Try again.")),
+      LONGEST,
+    ),
   );
 
 /** One at a time, in every window of the app: none may undo what another has half done. */
@@ -203,7 +218,11 @@ export const keepPush = (client: OllieClient, me: string) =>
     if (!wantsPush(me)) await dropPush(client);
   });
 
-export const browserName = (agent = navigator.userAgent): string | undefined =>
+/** This browser's, or the one that said `agent` of itself. */
+export const browserName = (agent?: string): string | undefined =>
+  agent === undefined && isBrave() ? "Brave" : nameIn(agent ?? navigator.userAgent);
+
+const nameIn = (agent: string): string | undefined =>
   (/Edg/.test(agent) && "Edge") ||
   (/OPR|Opera/.test(agent) && "Opera") ||
   (/SamsungBrowser/.test(agent) && "Samsung Internet") ||
