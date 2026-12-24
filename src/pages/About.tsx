@@ -28,6 +28,7 @@ export function About() {
           {theme.version && ` ${theme.version}`}
           {theme.publisher && `, by ${theme.publisher}`}
         </p>
+        {config.problem && <p className="warn box">{config.problem}</p>}
         {config.unknown && (
           <p className="warn box">Unknown settings in config.json: {config.unknown.join(", ")}</p>
         )}
