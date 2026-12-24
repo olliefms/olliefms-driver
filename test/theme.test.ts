@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN } from "../src/theme/builtin.js";
-import { inColor } from "../src/theme/company.js";
+import { bandOf, colorsOf, dress, inColor } from "../src/theme/company.js";
 import { contrast, type Mode, type Palette, parseTheme } from "../src/theme/theme.js";
+// What the server (8041a59) answers for four companies.
+import answers from "./palettes.json" with { type: "json" };
 
 const url = "https://fleet.example.com/themes/acme/theme.json";
 const parse = (more: object = {}) => parseTheme({ format: 1, name: "Acme", ...more }, url);
@@ -92,4 +94,72 @@ describe("a company's main color", () => {
     const palette = BUILTIN.colors.light as Palette;
     expect(inColor(palette, "light", "red;}")).toBe(palette);
   });
+});
+
+describe("a company's palette", () => {
+  const modes: Mode[] = ["light", "dark"];
+  const own = (mode: Mode) => BUILTIN.colors[mode] as Palette;
+
+  it("is painted as the server worked it out, and leaves late and on time alone", () => {
+    for (const brand of Object.values(answers))
+      for (const mode of modes) {
+        const colors = colorsOf(brand);
+        const palette = dress(own(mode), mode, colors as NonNullable<typeof colors>);
+        expect(palette).toMatchObject(brand.palette[mode]);
+        for (const name of [
+          "danger",
+          "dangerSoft",
+          "warning",
+          "warningSoft",
+          "success",
+          "successSoft",
+        ] as const)
+          expect(palette[name]).toBe(own(mode)[name]);
+        expect(() => parse({ colors: { [mode]: palette } }), `${brand.mainColor} ${mode}`).not.toThrow();
+      }
+  });
+
+  it("keeps a yellow company's buttons yellow, with black words", () => {
+    const { button, onButton } = dress(own("light"), "light", colorsOf(answers.yellow) as never);
+    expect([button, onButton]).toEqual(["#ffd100", "#000000"]);
+  });
+
+  it("brings the app's own status colors where a theme's can't be read on it", () => {
+    const theme = { ...own("light"), danger: "#ffb3a1", dangerSoft: "#4a2018" };
+    const palette = dress(theme, "light", colorsOf(answers.red) as never);
+    expect([palette.danger, palette.dangerSoft]).toEqual([own("light").danger, own("light").dangerSoft]);
+  });
+
+  it("is taken whole or not at all", () => {
+    const { mainColor, palette } = answers.red;
+    for (const broken of [
+      undefined,
+      null,
+      "x",
+      { light: palette.light },
+      { ...palette, dark: { ...palette.dark, text: "red;}" } },
+      { ...palette, light: { ...palette.light, button: undefined } },
+    ])
+      expect(colorsOf({ mainColor, palette: broken })).toEqual({ main: mainColor });
+    expect(colorsOf({ mainColor: null, palette })).toBeNull();
+    expect(colorsOf(null)).toBeNull();
+    expect(dress(own("light"), "light", { main: mainColor })).toEqual(
+      inColor(own("light"), "light", mainColor),
+    );
+  });
+
+  it("the band before sign-in is the menu color, else the main one", () => {
+    const nav = own("dark");
+    expect(bandOf(nav, colorsOf(answers.red))).toEqual(["#1d2f66", "#ffffff"]);
+    expect(bandOf(nav, colorsOf(answers.yellow))).toEqual(["#ffd100", "#000000"]);
+    expect(bandOf(nav, { main: "#ffd100" })).toEqual([nav.nav, nav.onNav]);
+    expect(bandOf(nav, null)).toEqual([nav.nav, nav.onNav]);
+  });
+});
+
+it("a theme with an accent and no button color uses the accent for its buttons", () => {
+  const { light } = parse({ colors: { light: { accent: "#7a1fa2" } } }).colors;
+  expect([light?.button, light?.onButton]).toEqual(["#7a1fa2", "#ffffff"]);
+  const own = parse({ colors: { light: { button: "#ffd100", onButton: "#000000" } } }).colors.light;
+  expect([own?.button, own?.accent]).toEqual(["#ffd100", BUILTIN.colors.light?.accent]);
 });

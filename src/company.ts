@@ -2,28 +2,29 @@ import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { closedBy, setClosed } from "./closed.js";
 import { useApp } from "./context.js";
+import { type CompanyColors, colorsOf } from "./theme/company.js";
 
 /** The company as the server's sign-in page shows it, which the server tells anyone. */
 export interface Company {
   name: string;
-  color?: string;
+  colors?: CompanyColors;
   logo?: string;
 }
 
 const KEY = "olliefms-driver.company";
 /** An answer is worth having for the next time too, however slow the signal. */
 const LONGEST = 15_000;
-const HEX = /^#[0-9a-f]{6}$/i;
 const LOGO = /^\/brand\/logo\/[0-9a-f]{64}\.(png|jpg|webp)$/;
 
 /** Reads the server's answer. Null when the company has no name yet, or the answer is something else. */
 export function companyOf(answer: unknown, server: string): Company | null {
   const brand = (answer as { brand?: Record<string, unknown> | null } | null)?.brand;
   if (typeof brand?.name !== "string" || !brand.name.trim()) return null;
-  const { name, mainColor, logoUrl } = brand;
+  const { name, logoUrl } = brand;
+  const colors = colorsOf(brand);
   return {
     name,
-    ...(typeof mainColor === "string" && HEX.test(mainColor) && { color: mainColor }),
+    ...(colors && { colors }),
     ...(typeof logoUrl === "string" && LOGO.test(logoUrl) && { logo: server + logoUrl }),
   };
 }

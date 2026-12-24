@@ -36,7 +36,8 @@ import { Scan } from "./scan/Scan.js";
 import { sendEntry } from "./send.js";
 import { Plain, Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
-import { setCompanyColor } from "./theme/apply.js";
+import { setCompanyColors } from "./theme/apply.js";
+import { colorsOf } from "./theme/company.js";
 import { MINUTE, setHere } from "./time.js";
 import { Changed } from "./trips/Changed.js";
 import { Delayed } from "./trips/Delayed.js";
@@ -97,8 +98,8 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   const who: Me | undefined = signedIn && !over ? (me.data ?? session.lastMe()) : undefined;
   const told = useCompany();
   // An older server says nothing of it.
-  const color = (who ? who.brand?.mainColor : told !== NOBODY && told?.color) || null;
-  useLayoutEffect(() => setCompanyColor(theme, color), [theme, color]);
+  const colors = (who ? colorsOf(who.brand) : told !== NOBODY && told?.colors) || null;
+  useLayoutEffect(() => setCompanyColors(theme, colors, !who));
 
   const brand = who?.brand;
   useEffect(() => {

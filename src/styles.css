@@ -164,14 +164,14 @@ a.net {
 }
 .shell > nav a.active {
   color: var(--link);
-  box-shadow: inset 0 3px var(--link);
+  box-shadow: inset 0 3px var(--accent);
 }
 .count {
   margin-left: 5px;
   padding: 1px 6px;
   border-radius: 9px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--button);
+  color: var(--on-button);
 }
 .said:not(:empty) {
   display: flex;
@@ -184,8 +184,8 @@ a.net {
   font-weight: 600;
 }
 .said.arrived {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--button);
+  color: var(--on-button);
 }
 .said:not(:empty) + .arrived:not(:empty) {
   border-top: 1px solid var(--border);
@@ -369,9 +369,9 @@ summary {
   touch-action: manipulation;
 }
 .button.go {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-color: var(--button);
+  background: var(--button);
+  color: var(--on-button);
   font-weight: 700;
 }
 .button.big {
@@ -608,8 +608,8 @@ textarea {
 }
 .chips input:checked + span {
   border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--button);
+  color: var(--on-button);
 }
 .chips input:focus-visible + span {
   outline: 3px solid var(--link);
@@ -679,8 +679,8 @@ textarea {
   min-height: 84px;
   margin: calc(-24px - env(safe-area-inset-top)) calc(50% - 50vw) 8px;
   padding: calc(14px + env(safe-area-inset-top)) max(20px, calc(50vw - 260px)) 14px;
-  color: var(--on-nav);
-  background: var(--nav);
+  color: var(--on-band);
+  background: var(--band);
   font-size: 1.125rem;
   font-weight: 700;
 }

@@ -13,6 +13,8 @@ export const COLORS = [
   "textMuted",
   "border",
   "control",
+  "button",
+  "onButton",
   "accent",
   "onAccent",
   "accentSoft",
@@ -59,6 +61,7 @@ const PAIRS: [front: ColorName, back: ColorName, ratio: number][] = [
   ["textMuted", "sunken", 4.5],
   ["link", "background", 4.5],
   ["link", "surface", 4.5],
+  ["onButton", "button", 4.5],
   ["onAccent", "accent", 4.5],
   ["onNav", "nav", 4.5],
   ["onNav", "navField", 4.5],
@@ -214,6 +217,9 @@ export function parseTheme(raw: unknown, url: string): Theme {
         readable = false;
       }
     }
+    // What is filled and has words on it. A theme from before these had one color for both.
+    if (given.button === undefined) palette.button = palette.accent;
+    if (given.onButton === undefined) palette.onButton = palette.onAccent;
     if (readable)
       for (const [front, back, needed] of PAIRS) {
         const ratio = contrast(palette[front], palette[back]);

@@ -1,6 +1,6 @@
 import { readJson } from "../config.js";
 import { BUILTIN } from "./builtin.js";
-import { inColor } from "./company.js";
+import { bandOf, type CompanyColors, dress } from "./company.js";
 import { COLORS, type Mode, parseTheme, type Theme } from "./theme.js";
 
 /** What a person picked on their account page, for this browser. */
@@ -33,28 +33,36 @@ export function onPaint(listener: () => void): () => void {
   return () => painted.delete(listener);
 }
 
-/** The main color of the company whose driver is signed in. */
-let company: string | null = null;
+/** The colors of the company whose driver is signed in, or whose address this is. */
+let company: CompanyColors | null = null;
+/** On a page outside the menu, whose band is what the phone's own bar goes on from. */
+let outside = false;
 
 function paint(theme: Theme) {
   const mode = modeFor(theme, appearance(), systemDark.matches);
   const own = theme.colors[mode];
-  const palette = own && company ? inColor(own, mode, company) : own;
+  const palette = own && company ? dress(own, mode, company) : own;
   const root = document.documentElement;
   for (const color of COLORS)
     root.style.setProperty(
       `--${color.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`,
       palette?.[color] ?? "",
     );
+  const [band = "", words = ""] = palette ? bandOf(palette, company) : [];
+  root.style.setProperty("--band", band);
+  root.style.setProperty("--on-band", words);
   root.style.colorScheme = mode;
   shown = mode;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette?.nav ?? "");
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", outside ? band : (palette?.nav ?? ""));
   for (const listener of painted) listener();
 }
 
-export function setCompanyColor(theme: Theme, color: string | null) {
-  if (color === company) return;
-  company = color;
+export function setCompanyColors(theme: Theme, colors: CompanyColors | null, isOutside: boolean) {
+  if (isOutside === outside && JSON.stringify(colors) === JSON.stringify(company)) return;
+  company = colors;
+  outside = isOutside;
   paint(theme);
 }
 
