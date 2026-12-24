@@ -6,7 +6,7 @@ import { useClosed } from "../closed.js";
 import { NOBODY, useCompany } from "../company.js";
 import { useApp, useOnline, useTitle } from "../context.js";
 import { phone, useInstallState } from "../install.js";
-import { dropLeft, dropPush } from "../notices/push.js";
+import { clearShown, dropLeft, dropPush } from "../notices/push.js";
 import { outbox } from "../outbox.js";
 import { plain } from "../problem.js";
 import { InstallSteps } from "./InstallSteps.js";
@@ -116,6 +116,7 @@ export function NotADriver({ me }: { me: Me }) {
     void outbox.count(me.id).then(setWaiting);
     // Whoever drove with this phone before gets no alerts on it now.
     void dropPush();
+    void clearShown();
   }, [me.id]);
   return (
     <Notice title="This app is for drivers">

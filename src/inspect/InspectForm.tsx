@@ -80,7 +80,7 @@ export function InspectForm() {
       unread={form ? draft.units.filter(({ id }) => !form.units.some((one) => one.id === id)) : []}
       unsent={equipment?.trailers.filter(({ id }) => !id).map(({ unitNumber }) => unitNumber) ?? []}
       restart={() => {
-        forgetInspection();
+        forgetInspection(me.id);
         void clearDraft(photosOf(me.id));
         setHeld(undefined);
         setAnew((was) => was + 1);
@@ -157,7 +157,7 @@ function Filling(props: {
     void safe.then(() => {
       // Unless the next one is under way by now.
       const next = keptInspection(me.id, outbox.entries());
-      if (!next || next.started === draft.started) forgetInspection();
+      if (!next || next.started === draft.started) forgetInspection(me.id);
     });
     for (const at of taken.keys()) void handOver(at, safe);
     saySending();

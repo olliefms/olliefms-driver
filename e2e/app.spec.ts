@@ -52,6 +52,120 @@ test("the first sign-in asks once to show alerts on the phone", async ({ page, c
   await expect(page.getByRole("button", { name: "Turn on alerts" })).toBeVisible();
 });
 
+test("a demo that refuses alerts lets the driver on without a word", async ({ page, context }) => {
+  await context.grantPermissions(["notifications"], { origin: APP });
+  await page.addInitScript(standIn);
+  await page.route(`${SERVER}/v1/push/subscriptions`, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 403,
+          headers: { "access-control-allow-origin": "*" },
+          json: { type: "https://olliefms.org/problems/demo-blocked", status: 403, title: "Not in the Demo" },
+        })
+      : route.fallback(),
+  );
+  const world = await driverWithTrip();
+  await signIn(page, world.username, { asked: true });
+  await page.getByRole("button", { name: "Turn on alerts" }).click();
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a link to /sign-in signs in at once, in place of whoever is here, and only once", async ({
+  page,
+  context,
+}) => {
+  const [first, second] = [await driverWithTrip(), await driverWithTrip()];
+  const toServer = () => page.waitForURL(`${SERVER}/**`);
+  await page.goto("/sign-in");
+  await toServer();
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /^Sign in/ })).toBeEnabled();
+  expect(page.url()).toBe(`${APP}/`);
+
+  await signIn(page, first.username);
+  const trip = (world: typeof first) => page.getByText(`T-${world.tag}`).first();
+  await expect(trip(first)).toBeVisible();
+  // The server knows this browser as somebody else by now, or not at all.
+  await context.clearCookies();
+  await page.goto("/sign-in/");
+  await toServer();
+  // Not finished: the first driver goes on.
+  await page.goBack();
+  await expect(trip(first)).toBeVisible();
+  await page.goto("/sign-in");
+  await toServer();
+  await page.locator('input[name="username"]').fill(second.username);
+  await page.locator('input[name="password"]').fill(PASSWORD);
+  await page.locator('input[name="password"]').press("Enter");
+  await page.waitForURL(`${APP}/**`);
+  const notNow = page.getByRole("button", { name: "Not now" });
+  await expect(notNow.or(trip(second)).first()).toBeVisible();
+  if (await notNow.isVisible()) await notNow.click();
+  await expect(trip(second)).toBeVisible();
+
+  // The same driver again keeps what is on the phone, and so do other tabs.
+  const id = () =>
+    page.evaluate(
+      () => Object.entries(localStorage).find(([key]) => key.startsWith("olliefms-driver.sign-in-id"))?.[1],
+    );
+  const was = await id();
+  const back = page.waitForURL(`${APP}/callback**`);
+  await page.goto("/sign-in");
+  await back;
+  await expect(trip(second)).toBeVisible();
+  expect(await id()).toBe(was);
+
+  // What isn't sent yet is said before anybody else takes over.
+  await page.route(`${SERVER}/v1/trips/**`, (route) =>
+    route.request().method() === "GET" ? route.fallback() : route.abort(),
+  );
+  await page.getByRole("button", { name: "Arrive", exact: true }).click();
+  await expect(page.getByRole("link", { name: "1 waiting to send" })).toBeVisible();
+  await page.goto("/sign-in");
+  await expect(page.getByText("1 entry isn't sent yet.")).toBeVisible();
+  await page.getByRole("button", { name: /^Go on as/ }).click();
+  await expect(page.getByRole("link", { name: "1 waiting to send" })).toBeVisible();
+  await page.goto("/sign-in");
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Sign in again" }).click();
+  await toServer();
+  await page.goBack();
+  await expect(page.getByRole("link", { name: "1 waiting to send" })).toBeVisible();
+  await page.unroute(`${SERVER}/v1/trips/**`);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Depart", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "1 waiting to send" })).toHaveCount(0);
+
+  // Without a server it opens as it was.
+  await page.route(`${SERVER}/.well-known/**`, (route) => route.abort());
+  await page.goto("/sign-in");
+  await expect(trip(second)).toBeVisible();
+});
+
+test("an iPhone signed in by a link is still told to put the app on its Home Screen, once", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    baseURL: APP,
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1",
+  });
+  const page = await context.newPage();
+  const world = await driverWithTrip();
+  await page.goto("/sign-in");
+  await page.waitForURL(`${SERVER}/**`);
+  await page.locator('input[name="username"]').fill(world.username);
+  await page.locator('input[name="password"]').fill(PASSWORD);
+  await page.locator('input[name="password"]').press("Enter");
+  await expect(page.getByRole("heading", { name: "Put the app on your phone" })).toBeVisible();
+  await expect(page.getByText("Tap Add to Home Screen, then Add.")).toBeVisible();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  await page.goto("/sign-in");
+  await expect(page.getByRole("button", { name: "Arrive", exact: true })).toBeVisible();
+  await context.close();
+});
+
 test("alerts that the server dropped come back, and the first page says when they can't", async ({
   page,
   context,

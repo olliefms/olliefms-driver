@@ -19,7 +19,7 @@ import { InspectForm } from "./inspect/InspectForm.js";
 import { ReportPage, Reports } from "./inspect/Reports.js";
 import { bringBack, keepCopy } from "./kept.js";
 import { Alerts, OpenAlert, useOpened } from "./notices/Alerts.js";
-import { AskForAlerts, useAsksForAlerts } from "./notices/AskForAlerts.js";
+import { AskForAlerts, PutOnPhone, useAsksForAlerts } from "./notices/AskForAlerts.js";
 import { useAlertsLive } from "./notices/queries.js";
 import { outbox } from "./outbox.js";
 import { About } from "./pages/About.js";
@@ -144,6 +144,7 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
   // Inside, so that sending goes on while it is read.
   if (about) return <About />;
   if (asks.state === "wait") return <Notice title="Opening…" />;
+  if (asks.state === "install") return <PutOnPhone close={asks.close} />;
   if (asks.state === "ask") return <AskForAlerts me={me} publicKey={asks.key} close={asks.close} />;
   return (
     <MeContext value={me} key={zone}>

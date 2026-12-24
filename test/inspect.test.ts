@@ -1,7 +1,7 @@
 import { OllieApiError, type OllieClient } from "@olliefms/sdk";
 import { QueryClient } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
-import { keepInspection, keptInspection } from "../src/inspect/draft.js";
+import { forgetInspection, keepInspection, keptInspection } from "../src/inspect/draft.js";
 import {
   answered,
   asked,
@@ -327,4 +327,11 @@ it("brings back an inspection begun this shift, to the same person, until it is 
   expect(keptInspection("kim", [], NOW + HOUR)).toBeUndefined();
   expect(keptInspection("dale", [], NOW + 13 * HOUR)).toBeUndefined();
   expect(keptInspection("dale", [entry(inspection)], NOW + HOUR)).toBeUndefined();
+  // Another driver on the same phone begins and ends one without touching it.
+  keepInspection("kim", draft, NOW);
+  forgetInspection("kim");
+  expect(keptInspection("kim", [], NOW + HOUR)).toBeUndefined();
+  expect(keptInspection("dale", [], NOW + HOUR)).toEqual(draft);
+  forgetInspection();
+  expect(keptInspection("dale", [], NOW + HOUR)).toBeUndefined();
 });
