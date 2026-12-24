@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("reads the company, and leaves out what isn't a color or a logo of this server", () => {
   expect(companyOf({ brand: { name: "Acme", mainColor: "#c8102e", logoUrl } }, SERVER)).toEqual({
     name: "Acme",
-    color: "#c8102e",
+    colors: { main: "#c8102e" },
     logo: SERVER + logoUrl,
   });
   expect(

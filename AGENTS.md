@@ -25,7 +25,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - `src/truck/`: the truck, its trailers and defects, and the permit book, whose pages `book.ts` keeps on the phone.
 - `src/inspect/`: inspection reports (DVIR): filling one in, signing for the last one, and past ones. `model.ts` turns answers into
   what is sent.
-- `src/theme/`: themes, in the office app's format. `company.ts` puts the company's main color into one.
+- `src/theme/`: themes, in the office app's format. `company.ts` puts the company's palette over one, or its main color when the server is older.
 - `test/`: Vitest. `e2e/`: Playwright, against a real server.
 
 ## Rules
@@ -65,6 +65,6 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - **Every server call but `/v1/brand` goes through `@olliefms/sdk`,** in `vendor/` until it is on npm. `npm run sdk:update` rebuilds
   it; then set `e2e/server-version` to the commit in its `spec/server.json`.
 - **No inline scripts or styles, and no other hosts:** the policy in the `Caddyfile` refuses them.
-- Colors come only from the theme's variables, in pairs that `src/theme/theme.ts` checks.
+- Colors come only from the theme's variables, in pairs that `src/theme/theme.ts` checks. `button` is for what is filled and has words on it, `accent` for marks without words.
 - The About page, with its copyright, licence, warranty and source lines, stays reachable by everyone.
 - WCAG 2.2 AA: works by keyboard, and never says something by color alone.

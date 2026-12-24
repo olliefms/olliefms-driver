@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import palettes from "../test/palettes.json" with { type: "json" };
 import { driverWithTrip, office, PASSWORD, signIn } from "./people.js";
 import { APP, SERVER, TOKEN_FILE } from "./setup.js";
 
@@ -425,6 +426,52 @@ test("the app wears the company's color and logo", async ({ page }) => {
     await office("PATCH", "system/brand", { mainColor: null });
     await office("DELETE", "system/brand/logo");
   }
+});
+
+test("the app wears the company's whole palette, by day and night, and with no signal", async ({
+  page,
+  context,
+}) => {
+  const world = await driverWithTrip();
+  const { yellow } = palettes;
+  const brand = { name: "Summit Freight", logoUrl: null, ...yellow };
+  // Stood in for, because the server these tests run against doesn't work palettes out yet.
+  await page.route(`${SERVER}/v1/brand`, (route) =>
+    route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { brand } }),
+  );
+  await page.route(`${SERVER}/v1/me`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), brand } });
+  });
+  const painted = (name: string) =>
+    page.evaluate((one) => getComputedStyle(document.documentElement).getPropertyValue(one).trim(), name);
+  const bar = page.locator('meta[name="theme-color"]');
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await expect(page.locator(".brand")).toHaveCSS("background-color", "rgb(255, 209, 0)");
+  await expect(page.locator(".brand")).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(bar).toHaveAttribute("content", "#ffd100");
+
+  await signIn(page, world.username, { asked: true });
+  // Signed in, on a page that has the band too.
+  const notNow = page.getByRole("button", { name: "Not now" });
+  await expect(notNow).toBeVisible();
+  await expect(bar).toHaveAttribute("content", "#ffd100");
+  await notNow.click();
+  const arrive = page.getByRole("button", { name: "Arrive", exact: true });
+  await expect(arrive).toHaveCSS("background-color", "rgb(255, 209, 0)");
+  await expect(arrive).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(bar).toHaveAttribute("content", yellow.palette.light.nav);
+  expect(await painted("--background")).toBe(yellow.palette.light.background);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => painted("--background")).toBe(yellow.palette.dark.background);
+
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.unroute(`${SERVER}/v1/me`);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText("No signal")).toBeVisible();
+  expect(await painted("--button")).toBe(yellow.palette.dark.button);
 });
 
 test("a new alert comes up in the open app, once, and leads to its trip", async ({ page, context }) => {

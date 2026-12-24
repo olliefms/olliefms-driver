@@ -13,6 +13,8 @@ export const COLORS = [
   "textMuted",
   "border",
   "control",
+  "button",
+  "onButton",
   "accent",
   "onAccent",
   "accentSoft",
@@ -30,6 +32,8 @@ export const COLORS = [
   "success",
   "successSoft",
 ] as const;
+/** Those that a theme sets. */
+const THEMED = COLORS.filter((name) => name !== "button" && name !== "onButton");
 export type ColorName = (typeof COLORS)[number];
 export type Palette = Record<ColorName, string>;
 export type Mode = "light" | "dark";
@@ -202,10 +206,10 @@ export function parseTheme(raw: unknown, url: string): Theme {
   const colors = object(top.colors, "colors", ["light", "dark"]);
   for (const mode of ["light", "dark"] as const) {
     if (colors[mode] === undefined) continue;
-    const given = object(colors[mode], `colors.${mode}`, COLORS);
+    const given = object(colors[mode], `colors.${mode}`, THEMED);
     const palette = { ...(BUILTIN.colors[mode] as Palette) };
     let readable = true;
-    for (const color of COLORS) {
+    for (const color of THEMED) {
       const value = given[color];
       if (value === undefined) continue;
       if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) palette[color] = value.toLowerCase();
@@ -214,6 +218,9 @@ export function parseTheme(raw: unknown, url: string): Theme {
         readable = false;
       }
     }
+    // The format has one color for both. Only a company's palette tells them apart.
+    palette.button = palette.accent;
+    palette.onButton = palette.onAccent;
     if (readable)
       for (const [front, back, needed] of PAIRS) {
         const ratio = contrast(palette[front], palette[back]);
