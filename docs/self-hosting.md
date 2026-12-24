@@ -95,6 +95,7 @@ for `docker` in both commands.
 | `OLLIEFMS_IDENTITY_PROVIDER` | none                  | Only for an outside identity provider: its address. If its token address is on another host, give both, separated by a space                            |
 | `OLLIEFMS_THEME`             | the built-in theme    | The path of a theme, such as `/themes/acme/theme.json`, in the office app's [format](https://github.com/olliefms/olliefms-app/blob/main/docs/themes.md) |
 | `OLLIEFMS_SCOPE`             | what a driver uses    | The scopes to ask for at sign-in, separated by spaces. Keep `openid offline_access` in it                                                               |
+| `OLLIEFMS_OFFICE_APP`        | none                  | The office app's address, for a link to it on the page before sign-in. Not shown in the installed app. `{tenant}` works in it                           |
 | `PORT`                       | `8080`                | The port inside the container                                                                                                                           |
 
 `APP_SOURCE_URL` is a build setting. The About page links to it as the source
@@ -123,6 +124,8 @@ wildcard address with the company's name first, such as `*.driver.example.com`:
 ```sh
 docker run -d -p 8081:8080 -e 'OLLIEFMS_SERVER=https://{tenant}.example.com' olliefms-driver
 ```
+
+Where the office app has each company's own address too, `-e 'OLLIEFMS_OFFICE_APP=https://{tenant}.example.com'` links to it.
 
 `{tenant}` is the first part of the address the driver opened: the app at
 `acme.driver.example.com` calls `acme.example.com`, and its security policy lets the

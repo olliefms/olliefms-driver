@@ -369,6 +369,26 @@ test("the page before sign-in wears the company's name, logo and color, also whe
   await expect(brand).toHaveText("Summit Freight");
 });
 
+test("leads to the office app where its address is set, but not from the installed app", async ({ page }) => {
+  const office = "https://office.example.com/";
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Sign in/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Office app" })).toHaveCount(0);
+  await page.route("**/config.json", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), officeApp: office } });
+  });
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Office app" })).toHaveAttribute("href", office);
+  await page.addInitScript(() => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (query) => (query.includes("standalone") ? real("all") : real(query));
+  });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Office app" })).toHaveCount(0);
+});
+
 test("says so where no company has the address, and offers no sign-in or install", async ({ page }) => {
   await page.route(`${SERVER}/v1/brand`, (route) =>
     route.fulfill({ status: 404, body: "", headers: { "access-control-allow-origin": "*" } }),

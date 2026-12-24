@@ -27,7 +27,7 @@
 
 	handle /config.json {
 		header Content-Type "application/json"
-		respond `{"server":"{$OLLIEFMS_SERVER}","clientId":"{$OLLIEFMS_CLIENT_ID}","theme":"{$OLLIEFMS_THEME}","scope":"{$OLLIEFMS_SCOPE}"}`
+		respond `{"server":"{$OLLIEFMS_SERVER}","clientId":"{$OLLIEFMS_CLIENT_ID}","theme":"{$OLLIEFMS_THEME}","scope":"{$OLLIEFMS_SCOPE}","officeApp":"{$OLLIEFMS_OFFICE_APP}"}`
 	}
 
 	# A theme is data. Opened by itself, nothing in one can run.
