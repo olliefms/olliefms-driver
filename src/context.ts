@@ -13,6 +13,8 @@ export interface App {
   session: Session;
   /** The page was opened by coming back from the sign-in page. */
   justSignedIn?: boolean;
+  /** By a link to /sign-in, so without having seen how to put the app on the phone. */
+  straight?: boolean;
 }
 
 export const AppContext = createContext<App | undefined>(undefined);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { asked, createSession, safePath } from "../src/auth/session.js";
+import { asked, createSession, safePath, subjectOf } from "../src/auth/session.js";
 import { closedNow, setClosed } from "../src/closed.js";
 import { plain } from "../src/problem.js";
 
@@ -77,6 +77,21 @@ it("keeps who is signed in until they leave, and never an answer that comes too 
   expect(session.lastMe()).toBeUndefined();
   expect(Object.keys(localStorage)).toEqual([]);
   vi.unstubAllGlobals();
+});
+
+it("tells from the ID token whether it is the same person", () => {
+  const token = (claims: object) => ({
+    access_token: "a",
+    token_type: "Bearer",
+    id_token: `h.${btoa(JSON.stringify(claims)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}.s`,
+  });
+  const dale = subjectOf(token({ iss: "https://a.example", sub: "dale", name: "~~??>>" }));
+  expect(dale).toBe(subjectOf(token({ iss: "https://a.example", sub: "dale" })));
+  expect(dale).not.toBe(subjectOf(token({ iss: "https://b.example", sub: "dale" })));
+  // Not known: never taken for the same.
+  expect(subjectOf(token({ iss: "https://a.example" }))).toBeUndefined();
+  expect(subjectOf({ access_token: "a", token_type: "Bearer" })).toBeUndefined();
+  expect(subjectOf(null)).toBeUndefined();
 });
 
 it("refuses a callback it did not start", async () => {

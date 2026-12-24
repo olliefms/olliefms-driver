@@ -196,8 +196,9 @@ Send drivers the app's address. It takes them through three steps:
   is started by the server, so its times can be entered once the last departure
   has been sent.
 - **Signing in without a second press.** A link to `/sign-in` at the app's address starts the sign-in at once and
-  goes on to the first page. The server's demo uses it. Whoever is signed in on the phone stays so until the new
-  sign-in works.
+  goes on to the first page. The server leads there when its `DRIVER_APP_URL` ends in `/sign-in`, as for its demo.
+  Whoever is signed in on the phone stays so until the new sign-in works. If something of theirs isn't sent yet, the
+  app says so first: it waits on that phone until they sign in there again.
 - **A demo.** The server refuses some things in a demo company, such as alerts and large files. The app passes on
   what the server says about it.
 - **Features you don't use.** What the company has

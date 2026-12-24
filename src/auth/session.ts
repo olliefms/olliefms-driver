@@ -84,6 +84,17 @@ export function browserTokenStore(key: string): TokenStore {
   };
 }
 
+/** Whose tokens these are, as the server that made them names that person. */
+export function subjectOf(tokens: TokenSet | null | undefined): string | undefined {
+  try {
+    const [, claims = ""] = (tokens?.id_token ?? "").split(".");
+    const { iss, sub } = JSON.parse(atob(claims.replaceAll("-", "+").replaceAll("_", "/")));
+    return typeof sub === "string" && sub ? `${iss} ${sub}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Only a path of this app: never another site, whatever was stored. */
 export function safePath(path: unknown): string {
   if (typeof path !== "string" || !URL.canParse(path, location.origin)) return "/";
@@ -192,9 +203,20 @@ export function createSession(config: AppConfig): Session {
       if (!kept) throw new OllieAuthError("This sign-in was already used or started in another tab");
       const { request, returnTo } = JSON.parse(kept);
       const tokens = await completeAuthorization({ ...app, request, callbackUrl: location.href });
-      clear();
-      localStorage.setItem(idKey, crypto.randomUUID());
+      const before = await store.get();
+      const same = subjectOf(tokens) !== undefined && subjectOf(tokens) === subjectOf(before);
+      // The same person again goes on with what is kept here, and other tabs with what is typed there.
+      if (!same || !signInId()) {
+        clear();
+        localStorage.setItem(idKey, crypto.randomUUID());
+      }
       await store.set(tokens);
+      if (before && !same) {
+        // Somebody else took over: the alerts of the person before end here, whether or not the server answers next.
+        localStorage.removeItem(PUSH_KEY);
+        void dropPush();
+        void clearShown();
+      }
       was = true;
       current = signInId();
       return safePath(returnTo);
@@ -225,7 +247,7 @@ export function createSession(config: AppConfig): Session {
       localStorage.removeItem(NOTED_KEY);
       await outbox.clear(who);
       await clearDraft(who);
-      forgetInspection();
+      forgetInspection(who);
       await forgetKept();
       location.assign(next ?? "/");
     },
@@ -244,7 +266,7 @@ export function createSession(config: AppConfig): Session {
         // Where it ended by itself, what waits is sent when the same person is back.
         void outbox.clear(who);
         void clearDraft(who);
-        forgetInspection();
+        forgetInspection(who);
       }
       changed();
     },
