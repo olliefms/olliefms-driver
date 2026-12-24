@@ -24,6 +24,7 @@ export function where(path: string): string {
 export function plain(e: unknown, otherwise = "Something went wrong."): string {
   if (e instanceof OllieApiError) {
     if (e.code === "insufficient_scope") return "You don't have access. Ask your administrator.";
+    if (e.code === "feature-off") return "Your company has switched this off.";
     // A title only names the kind of answer, which for a fault of the server's own says nothing.
     const said = e.detail ?? (e.status < 500 ? e.title : undefined);
     // The server says what is wrong once for the whole request, and again for each field. The

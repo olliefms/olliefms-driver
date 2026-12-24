@@ -1,9 +1,9 @@
-import { can } from "@olliefms/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { Me } from "../auth/session.js";
 import { closedNow, onClosed } from "../closed.js";
 import { useApp, useMe } from "../context.js";
+import { can } from "../may.js";
 import { MINUTE } from "../time.js";
 import type { Notice } from "./model.js";
 import { closeShown } from "./push.js";

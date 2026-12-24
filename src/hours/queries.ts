@@ -1,6 +1,6 @@
-import { can } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useApp, useEntries, useMe } from "../context.js";
+import { can } from "../may.js";
 import { MINUTE } from "../time.js";
 import type { Trip } from "../trips/model.js";
 import { hoursOf } from "./model.js";
@@ -9,9 +9,14 @@ export function useHours() {
   const { client } = useApp().session;
   const me = useMe();
   const entries = useEntries();
-  const { data, error, dataUpdatedAt } = useQuery({
+  const allowed = can(me, "hos.available");
+  const {
+    data: read,
+    error,
+    dataUpdatedAt,
+  } = useQuery({
     queryKey: ["hours", "left"],
-    enabled: can(me, "hos.available"),
+    enabled: allowed,
     refetchInterval: 5 * MINUTE,
     refetchOnReconnect: true,
     // An owner who drives may read everybody's.
@@ -21,8 +26,9 @@ export function useHours() {
       return null;
     },
   });
+  const data = allowed ? read : undefined;
   return {
-    hours: hoursOf(data ?? undefined, dataUpdatedAt, entries),
+    hours: allowed ? hoursOf(data ?? undefined, dataUpdatedAt, entries) : undefined,
     /** Some are not sent yet, so no plan knows of them. */
     waiting: entries.some(({ what, problem }) => what.kind === "hours" && !problem),
     unusable: data?.unusable ?? null,

@@ -1,7 +1,7 @@
-import { can } from "@olliefms/sdk";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useMe, useTitle } from "../context.js";
+import { can } from "../may.js";
 import { type Entry, outbox, type Pages, type Receipt } from "../outbox.js";
 import { saySending } from "../shell/said.js";
 import { dayOf } from "../time.js";

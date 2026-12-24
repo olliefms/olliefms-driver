@@ -1,8 +1,8 @@
-import { can } from "@olliefms/sdk";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useApp, useMe, useTitle } from "../context.js";
+import { can } from "../may.js";
 import type { Entry, Known } from "../outbox.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { currentStop } from "../trips/model.js";

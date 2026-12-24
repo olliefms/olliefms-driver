@@ -1,8 +1,8 @@
-import { can } from "@olliefms/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
+import { can } from "../may.js";
 import { outbox, type Pages } from "../outbox.js";
 import { plain } from "../problem.js";
 import { PageShots, tooMuch } from "../scan/PageShots.js";

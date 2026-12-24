@@ -1,6 +1,6 @@
-import { can } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useApp, useMe, useNow, useTitle } from "../context.js";
+import { can } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { dayOf, days, daysBetween } from "../time.js";
 import { dayWords } from "../truck/model.js";

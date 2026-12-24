@@ -136,7 +136,11 @@ test("a statement shows what was paid and for what, and comes as a PDF", async (
   await office("POST", `settlements/${draft.id}/approve`, {});
   await signIn(page, world.username);
   await page.getByRole("link", { name: "Pay" }).click();
-  await page.getByRole("link", { name: /\$250\.00/ }).click();
+  // The alert about it, which may come up meanwhile, names the amount too.
+  await page
+    .getByRole("region", { name: "Statements" })
+    .getByRole("link", { name: /\$250\.00/ })
+    .click();
   await expect(page.getByRole("heading", { name: "$250.00" })).toBeVisible();
   await expect(page.getByText("Safety bonus")).toBeVisible();
   const saved = page.waitForEvent("download");

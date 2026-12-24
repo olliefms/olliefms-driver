@@ -1,7 +1,7 @@
-import { can } from "@olliefms/sdk";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useApp, useEntries, useMe, useNow, useTitle } from "../context.js";
+import { can } from "../may.js";
 import { outbox } from "../outbox.js";
 import { PaperPages } from "../scan/PaperPage.js";
 import { Back, Plain } from "../shell/Shell.js";
@@ -79,6 +79,7 @@ export function Reports() {
   const now = useNow();
   const entries = useEntries();
   const { data, error } = useReports();
+  if (!can(useMe(), "me.inspections")) return <Plain title="You can't open this" />;
   if (!data)
     return error ? (
       <Plain title="Can't open your inspections">{<p>{error.message}</p>}</Plain>
@@ -134,6 +135,7 @@ export function ReportPage() {
   const [held, setHeld] = useState<{ report: Report; readAt: number }>();
   const report = held?.report ?? live;
   useTitle("Inspection");
+  if (!can(me, "me.inspections")) return <Plain title="You can't open this" />;
   if (!report) {
     if ((!form && !error) || (!reports && !noList)) return <p className="dim">Loading…</p>;
     return (

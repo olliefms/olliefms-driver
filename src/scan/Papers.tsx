@@ -1,7 +1,7 @@
-import { can } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useApp, useEntries, useMe, useNow } from "../context.js";
+import { can } from "../may.js";
 import { when } from "../time.js";
 import type { Stop, Trip } from "../trips/model.js";
 import { nameOf } from "./kinds.js";

@@ -1,6 +1,6 @@
-import { can } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useApp, useMe } from "../context.js";
+import { can } from "../may.js";
 import { MINUTE } from "../time.js";
 
 /** What to go through, what to sign before driving, and the words to sign. */

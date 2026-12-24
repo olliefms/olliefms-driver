@@ -1,6 +1,6 @@
-import { can } from "@olliefms/sdk";
 import { Link } from "react-router";
 import { useMe, useNow, useTitle } from "../context.js";
+import { can } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { duration, when } from "../time.js";
 import type { Trip } from "../trips/model.js";

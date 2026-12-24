@@ -4,6 +4,7 @@ import { useClosed } from "../closed.js";
 import { useApp, useEntries, useMe, useOnline, useTitle } from "../context.js";
 import { keepInspection, keptInspection, photosOf } from "../inspect/draft.js";
 import { withoutTrailer } from "../inspect/send.js";
+import { can } from "../may.js";
 import { byItself, type Entry, outbox } from "../outbox.js";
 import { readDraft, setDraft } from "../scan/draft.js";
 import { withdraw } from "../scan/withdraw.js";
@@ -164,7 +165,7 @@ function Waiting({ entry, online, closed }: { entry: Entry; online: boolean; clo
               Send without {what.units[entry.without]}
             </button>
           )}
-          {problem && what.kind === "inspection" && (
+          {problem && what.kind === "inspection" && can(me, "me.submitInspection") && (
             <button type="button" className="button" disabled={busy} onClick={() => void reopen()}>
               Change
             </button>
@@ -174,7 +175,7 @@ function Waiting({ entry, online, closed }: { entry: Entry; online: boolean; clo
               Change
             </button>
           )}
-          {paper && !what.again && !what.defect && (
+          {paper && !what.again && !what.defect && (!what.receipt || can(me, "expenses.create")) && (
             <button type="button" className="button" disabled={busy} onClick={() => void change()}>
               Change
             </button>

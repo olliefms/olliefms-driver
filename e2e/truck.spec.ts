@@ -182,3 +182,46 @@ test("the trip's trailer is named until it is hooked, also in place of another",
   expect(await planned()).toEqual([world.second.id]);
   await expect(page.getByText("For this trip")).toBeHidden();
 });
+
+test("what the company switches off is not offered, and an entry for it holds up nothing", async ({
+  page,
+}) => {
+  const world = await driverInTruck();
+  await signIn(page, world.username);
+  let on: string[] | undefined;
+  // Not switched on the server, which other tests share, and which may be from before there were switches.
+  await page.route(`${SERVER}/v1/me`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), ...(on && { features: on }) } });
+  });
+  await page.route(`${SERVER}/v1/me/defects`, (route) =>
+    route.fulfill({
+      status: 403,
+      headers: { "access-control-allow-origin": "*" },
+      json: { type: "https://olliefms.org/problems/feature-off", status: 403, title: "Feature Off" },
+    }),
+  );
+  await expect(page.getByRole("link", { name: "Pay" })).toBeVisible();
+  await page.getByRole("link", { name: /^Truck 12/ }).click();
+  await expect(page.getByRole("region", { name: "Inspections" })).toBeVisible();
+  // Switched off since the app last asked.
+  on = [];
+  await page.getByRole("link", { name: /None reported/ }).click();
+  await page.getByRole("radio", { name: /^Truck/ }).check();
+  await page.getByRole("radio", { name: "Tires" }).check();
+  await page.getByLabel("What's wrong").fill("Worn");
+  await page.getByRole("radio", { name: "Yes", exact: true }).check();
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("link", { name: "1 not accepted" }).click();
+  await expect(page.getByText("Your company has switched this off.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Pay" })).toHaveCount(0);
+  await page.goto("/truck");
+  await expect(page.getByRole("link", { name: /Permit book/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Inspections" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Defects" })).toHaveCount(0);
+  await page.getByRole("button", { name: `Drop R1-${world.tag}` }).click();
+  await expect(page.getByText("1 not accepted", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "More" }).click();
+  await expect(page.getByRole("link", { name: "License and medical card" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Hours" })).toHaveCount(0);
+});

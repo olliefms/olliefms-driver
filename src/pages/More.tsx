@@ -1,10 +1,10 @@
-import { can } from "@olliefms/sdk";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useClosed } from "../closed.js";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
 import { keptInspection } from "../inspect/draft.js";
 import { useInstallState } from "../install.js";
+import { can } from "../may.js";
 import { PhoneAlerts } from "../notices/PhoneAlerts.js";
 import { readDraft, useDraft } from "../scan/draft.js";
 import { type Appearance, appearance, setAppearance } from "../theme/apply.js";

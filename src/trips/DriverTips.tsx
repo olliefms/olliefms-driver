@@ -1,8 +1,8 @@
-import { can } from "@olliefms/sdk";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useApp, useEntries, useMe, useNow } from "../context.js";
+import { can } from "../may.js";
 import { plain } from "../problem.js";
 import { say } from "../shell/said.js";
 import { ago } from "../time.js";

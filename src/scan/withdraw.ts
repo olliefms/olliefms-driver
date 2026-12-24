@@ -13,7 +13,9 @@ export async function withdraw(client: OllieClient, entry: Entry): Promise<strin
     try {
       await client.expenses.delete(what.expense);
     } catch (e) {
-      if (!(e instanceof OllieApiError && e.status === 404)) return plain(e);
+      // Where the company takes no receipts any more, none is paid.
+      const gone = e instanceof OllieApiError && (e.status === 404 || e.code === "feature-off");
+      if (!gone) return plain(e);
     }
   }
   if (what.kind === "hook" || what.kind === "drop") return void (await undo(entry));

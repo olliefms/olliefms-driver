@@ -1,9 +1,9 @@
-import { can } from "@olliefms/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { useClosed } from "../closed.js";
 import { useEntries, useMe, useOnline, useTitle } from "../context.js";
+import { can } from "../may.js";
 import { Arrived } from "../notices/Arrived.js";
 import { useUnread } from "../notices/queries.js";
 import { outbox } from "../outbox.js";

@@ -1,7 +1,7 @@
-import { can } from "@olliefms/sdk";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useMe, useTitle } from "../context.js";
+import { can } from "../may.js";
 import { type DefectCategory, type DefectOn, outbox } from "../outbox.js";
 import { handOver, readDraft, setDraft, useDraft } from "../scan/draft.js";
 import { PageShots, tooMuch } from "../scan/PageShots.js";
