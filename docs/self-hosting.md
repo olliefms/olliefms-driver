@@ -88,14 +88,15 @@ With Docker, write `docker run -d --restart unless-stopped` and the rest, to hav
 With Apple's [`container`](https://github.com/apple/container), write `container`
 for `docker` in both commands.
 
-| Setting                      | Default               | What it does                                                                                                                                            |
-| ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OLLIEFMS_SERVER`            | the app's own address | The server's address, with `https://` and nothing after the host name. `{tenant}` in it is [the company](#one-app-for-several-companies)                |
-| `OLLIEFMS_CLIENT_ID`         | `olliefms-driver`     | The client id from step 1                                                                                                                               |
-| `OLLIEFMS_IDENTITY_PROVIDER` | none                  | Only for an outside identity provider: its address. If its token address is on another host, give both, separated by a space                            |
-| `OLLIEFMS_THEME`             | the built-in theme    | The path of a theme, such as `/themes/acme/theme.json`, in the office app's [format](https://github.com/olliefms/olliefms-app/blob/main/docs/themes.md) |
-| `OLLIEFMS_SCOPE`             | what a driver uses    | The scopes to ask for at sign-in, separated by spaces. Keep `openid offline_access` in it                                                               |
-| `PORT`                       | `8080`                | The port inside the container                                                                                                                           |
+| Setting                      | Default               | What it does                                                                                                                                                                                                  |
+| ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OLLIEFMS_SERVER`            | the app's own address | The server's address, with `https://` and nothing after the host name. `{tenant}` in it is [the company](#one-app-for-several-companies)                                                                      |
+| `OLLIEFMS_CLIENT_ID`         | `olliefms-driver`     | The client id from step 1                                                                                                                                                                                     |
+| `OLLIEFMS_IDENTITY_PROVIDER` | none                  | Only for an outside identity provider: its address. If its token address is on another host, give both, separated by a space                                                                                  |
+| `OLLIEFMS_THEME`             | the built-in theme    | The path of a theme, such as `/themes/acme/theme.json`, in the office app's [format](https://github.com/olliefms/olliefms-app/blob/main/docs/themes.md)                                                       |
+| `OLLIEFMS_SCOPE`             | what a driver uses    | The scopes to ask for at sign-in, separated by spaces. Keep `openid offline_access` in it                                                                                                                     |
+| `OLLIEFMS_OFFICE_APP`        | none                  | The office app's address, for a link to it on the page before sign-in, and for somebody whose account isn't a driver's. Not shown in the installed app. If it is wrong, About says so. `{tenant}` works in it |
+| `PORT`                       | `8080`                | The port inside the container                                                                                                                                                                                 |
 
 `APP_SOURCE_URL` is a build setting. The About page links to it as the source
 code of the version you run. **If you change the app's code, the AGPL requires
@@ -123,6 +124,8 @@ wildcard address with the company's name first, such as `*.driver.example.com`:
 ```sh
 docker run -d -p 8081:8080 -e 'OLLIEFMS_SERVER=https://{tenant}.example.com' olliefms-driver
 ```
+
+Where the office app has each company's own address too, `-e 'OLLIEFMS_OFFICE_APP=https://{tenant}.example.com'` links to it.
 
 `{tenant}` is the first part of the address the driver opened: the app at
 `acme.driver.example.com` calls `acme.example.com`, and its security policy lets the

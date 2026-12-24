@@ -68,11 +68,13 @@ jobs:
       - name: One app for several companies sends each to its own server
         run: |
           docker run -d --name several -p 4174:8080 --read-only --cap-drop ALL \
-            -e 'OLLIEFMS_SERVER=https://{tenant}.example.com' olliefms-driver:ci
+            -e 'OLLIEFMS_SERVER=https://{tenant}.example.com' \
+            -e 'OLLIEFMS_OFFICE_APP=https://{tenant}.office.example.com' olliefms-driver:ci
           for _ in $(seq 20); do curl -sf localhost:4174/config.json && break; sleep 1; done
           ask() { curl -s -i -H "Host: $1.driver.example.com" "localhost:4174$2"; }
           for company in acme b-2; do
             ask $company /config.json | grep -F "\"server\":\"https://$company.example.com\""
+            ask $company /config.json | grep -F "\"officeApp\":\"https://$company.office.example.com\""
             ask $company /trips/x | grep -i '^content-security-policy:' > policy
             grep -F "connect-src 'self' https://$company.example.com ;" policy
             grep -F "img-src 'self' data: blob: https://$company.example.com;" policy

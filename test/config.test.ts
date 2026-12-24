@@ -33,6 +33,23 @@ it.each([
   expect(() => parse(raw)).toThrow(reason);
 });
 
+it("takes the office app's address, in the same way as the server's", () => {
+  expect(parse({ officeApp: "https://office.example.com" }).officeApp).toBe("https://office.example.com/");
+  expect(parse({ officeApp: "" })).not.toHaveProperty("officeApp");
+  // It is only a link: the app opens without it.
+  for (const [officeApp, reason] of [
+    ["javascript:alert(1)", '"officeApp" must start with https://'],
+    ["office.example.com", '"officeApp" is not a web address'],
+    ["https://{tenant}.example.com", "has to fill in"],
+  ] as const) {
+    const config = parse({ officeApp });
+    expect(config).not.toHaveProperty("officeApp");
+    expect(config.problem).toContain(reason);
+  }
+  // An address with no company in it.
+  expect(parse({ officeApp: "https://.example.com" })).toEqual(parse({}));
+});
+
 it("opens with a setting it doesn't know, and names it", () => {
   expect(parse({ sever: "https://a.example" }).unknown).toEqual(["sever"]);
 });

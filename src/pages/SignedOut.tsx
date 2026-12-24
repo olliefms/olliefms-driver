@@ -5,7 +5,7 @@ import type { Me } from "../auth/session.js";
 import { useClosed } from "../closed.js";
 import { NOBODY, useCompany } from "../company.js";
 import { useApp, useOnline, useTitle } from "../context.js";
-import { phone, useInstallState } from "../install.js";
+import { installed, phone, useInstallState } from "../install.js";
 import { clearShown, dropLeft, dropPush } from "../notices/push.js";
 import { outbox } from "../outbox.js";
 import { plain } from "../problem.js";
@@ -48,6 +48,12 @@ export function Notice({ title, children }: { title: string; children?: ReactNod
       <Link to="/about">About</Link>
     </main>
   );
+}
+
+/** For whoever opened the wrong app. Not in the installed one, which somebody chose. */
+function OfficeApp() {
+  const { officeApp } = useApp().config;
+  return officeApp && !installed() ? <a href={officeApp}>Office app</a> : null;
 }
 
 /**
@@ -110,6 +116,7 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem?: s
         </>
       )}
       {button}
+      <OfficeApp />
     </Notice>
   );
 }
@@ -141,6 +148,7 @@ export function NotADriver({ me }: { me: Me }) {
       >
         Sign out
       </button>
+      <OfficeApp />
     </Notice>
   );
 }
