@@ -152,6 +152,7 @@ it("says what to change where the browser refuses push, which Brave does as it c
   const { pushManager } = (await navigator.serviceWorker.ready) as unknown as {
     pushManager: { subscribe: () => Promise<unknown> };
   };
+  const works = pushManager.subscribe;
   const fails = (e: Error) => {
     pushManager.subscribe = async () => {
       throw e;
@@ -168,9 +169,23 @@ it("says what to change where the browser refuses push, which Brave does as it c
     await expect(turnOn(client, "me", "BAECAw")).rejects.toThrow("Use Google services for push messaging");
     expect(browserName()).toBe("Brave");
     expect(browserName("Mozilla/5.0 (Linux; Android 14) Chrome/161.0 Mobile")).toBe("Chrome");
+    // Brave may not answer at all. A server that doesn't is another matter.
+    vi.useFakeTimers();
+    const told = async () => {
+      const saying = turnOn(client, "me", "BAECAw").catch((e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(20_000);
+      return saying;
+    };
+    pushManager.subscribe = () => new Promise(() => {});
+    expect(await told()).toContain("Use Google services for push messaging");
+    pushManager.subscribe = works;
+    client.push.subscribe = () => new Promise(() => {});
+    expect(await told()).toBe("Turning on alerts took too long. Try again.");
+    vi.useRealTimers();
     fails(new Error("Something else"));
     await expect(turnOn(client, "me", "BAECAw")).rejects.toThrow("Something else");
   } finally {
+    vi.useRealTimers();
     delete (navigator as { brave?: unknown }).brave;
   }
 });

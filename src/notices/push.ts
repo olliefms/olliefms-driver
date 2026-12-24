@@ -73,17 +73,19 @@ const isBrave = () => "brave" in navigator;
 const refused = () =>
   new Error(
     isBrave()
-      ? 'Brave couldn\\'t reach its push service. In Brave\'s privacy settings, turn on "Use Google services for push messaging", restart Brave, then turn on alerts here again. Or use this app in Chrome.'
+      ? `Brave couldn't reach its push service. In Brave's privacy settings, turn on "Use Google services for push messaging", restart Brave, then turn on alerts here again. Or use this app in Chrome.`
       : "This browser can't reach its push service. Try again, or use this app in another browser.",
   );
 
 async function subscribe(client: OllieClient, key: string) {
   const worker = await navigator.serviceWorker.ready;
-  const made = await worker.pushManager
-    .subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) })
-    .catch((e: unknown) => {
-      throw (e as Partial<DOMException> | undefined)?.name === "AbortError" ? refused() : e;
-    });
+  // Told apart from a server that is slow, which `late` is for.
+  const made = await Promise.race([
+    worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }),
+    new Promise<never>((_, reject) => setTimeout(() => reject(refused()), LONGEST - 5_000)),
+  ]).catch((e: unknown) => {
+    throw (e as Partial<DOMException> | undefined)?.name === "AbortError" ? refused() : e;
+  });
   const { endpoint, keys } = made.toJSON();
   try {
     await client.push.subscribe({
@@ -100,10 +102,7 @@ async function subscribe(client: OllieClient, key: string) {
 const LONGEST = 20_000;
 const late = () =>
   new Promise<never>((_, reject) =>
-    setTimeout(
-      () => reject(isBrave() ? refused() : new Error("This phone's push service didn't answer. Try again.")),
-      LONGEST,
-    ),
+    setTimeout(() => reject(new Error("Turning on alerts took too long. Try again.")), LONGEST),
   );
 
 /** One at a time, in every window of the app: none may undo what another has half done. */
