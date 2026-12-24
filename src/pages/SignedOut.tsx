@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Me } from "../auth/session.js";
 import { useClosed } from "../closed.js";
@@ -9,6 +9,7 @@ import { phone, useInstallState } from "../install.js";
 import { clearShown, dropLeft, dropPush } from "../notices/push.js";
 import { outbox } from "../outbox.js";
 import { plain } from "../problem.js";
+import { setBanded } from "../theme/apply.js";
 import { InstallSteps } from "./InstallSteps.js";
 
 /** How long a page waits before it shows itself without the company. */
@@ -18,6 +19,10 @@ const PATIENCE = 2_000;
 export function Notice({ title, children }: { title: string; children?: ReactNode }) {
   useTitle(title);
   const { theme } = useApp();
+  useLayoutEffect(() => {
+    setBanded(theme, true);
+    return () => setBanded(theme, false);
+  }, [theme]);
   const told = useCompany();
   const company = told === NOBODY ? null : told;
   const [waited, setWaited] = useState(false);

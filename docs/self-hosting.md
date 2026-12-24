@@ -105,7 +105,7 @@ The company's logo and colors need no setting here: once a driver signs in, the
 app takes them from the server (`olliefms-server`'s
 [brand](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md#the-brand),
 version `3f5257d` or later). From server `8041a59` on it follows the company's whole palette, by day
-and by night, in place of the theme's colors, except those for danger, warning and success. The theme's font
+and by night, in place of the theme's colors, except those for danger, warning and success (the built-in ones are used if the theme's can't be read on it). The theme's font
 and corners stay. With an older server, the main color replaces the theme's for the top bar, buttons
 and links, in the nearest shade that can be read, and darker at night. From server `7d056fd` on, the page
 before sign-in shows the company's name, logo and color too. The icon on the phone stays the theme's.

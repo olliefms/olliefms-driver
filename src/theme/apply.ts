@@ -35,8 +35,8 @@ export function onPaint(listener: () => void): () => void {
 
 /** The colors of the company whose driver is signed in, or whose address this is. */
 let company: CompanyColors | null = null;
-/** On a page outside the menu, whose band is what the phone's own bar goes on from. */
-let outside = false;
+/** Whether the page has the band instead of the top bar. The phone's own bar goes on from either. */
+let banded = false;
 
 function paint(theme: Theme) {
   const mode = modeFor(theme, appearance(), systemDark.matches);
@@ -55,14 +55,18 @@ function paint(theme: Theme) {
   shown = mode;
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", outside ? band : (palette?.nav ?? ""));
+    ?.setAttribute("content", banded ? band : (palette?.nav ?? ""));
   for (const listener of painted) listener();
 }
 
-export function setCompanyColors(theme: Theme, colors: CompanyColors | null, isOutside: boolean) {
-  if (isOutside === outside && JSON.stringify(colors) === JSON.stringify(company)) return;
+export function setCompanyColors(theme: Theme, colors: CompanyColors | null) {
+  if (JSON.stringify(colors) === JSON.stringify(company)) return;
   company = colors;
-  outside = isOutside;
+  paint(theme);
+}
+
+export function setBanded(theme: Theme, on: boolean) {
+  banded = on;
   paint(theme);
 }
 

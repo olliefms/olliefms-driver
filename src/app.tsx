@@ -99,7 +99,7 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   const told = useCompany();
   // An older server says nothing of it.
   const colors = (who ? colorsOf(who.brand) : told !== NOBODY && told?.colors) || null;
-  useLayoutEffect(() => setCompanyColors(theme, colors, !who));
+  useLayoutEffect(() => setCompanyColors(theme, colors));
 
   const brand = who?.brand;
   useEffect(() => {

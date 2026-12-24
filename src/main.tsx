@@ -4,14 +4,16 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
 import { CALLBACK_PATH, createSession, startsSignIn } from "./auth/session.js";
+import { kept as keptCompany } from "./company.js";
 import { HostUnreachable, loadConfig } from "./config.js";
 import { watchInstall } from "./install.js";
 import { readKept, soon } from "./kept.js";
 import { Legal } from "./pages/Legal.js";
 import { Opening, unsentOf, Waits } from "./pages/SignInNow.js";
 import { plain } from "./problem.js";
-import { applyTheme, loadTheme } from "./theme/apply.js";
+import { applyTheme, loadTheme, setCompanyColors } from "./theme/apply.js";
 import { BUILTIN } from "./theme/builtin.js";
+import { colorsOf } from "./theme/company.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -37,6 +39,9 @@ async function start() {
     const { theme, problem: themeProblem } = await loadTheme(config.theme);
     applyTheme(theme);
     const session = createSession(config);
+    // Before anything that waits, so that the app doesn't open in other colors first.
+    const known = session.signedIn() ? session.lastMe() : undefined;
+    setCompanyColors(theme, known ? colorsOf(known.brand) : (keptCompany(config.server)?.colors ?? null));
 
     // The code in the address works once, so it is used before anything can render twice.
     let signInProblem: string | undefined;

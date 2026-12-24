@@ -30,7 +30,7 @@ export function companyOf(answer: unknown, server: string): Company | null {
 }
 
 /** What this phone was told last, for opening at once in the company's dress, and with no signal. */
-function kept(server: string): Company | null | undefined {
+export function kept(server: string): Company | null | undefined {
   try {
     const { from, answer } = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     return from === server ? companyOf(answer, server) : undefined;

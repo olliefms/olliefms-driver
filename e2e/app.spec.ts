@@ -452,7 +452,12 @@ test("the app wears the company's whole palette, by day and night, and with no s
   await expect(page.locator(".brand")).toHaveCSS("color", "rgb(0, 0, 0)");
   await expect(bar).toHaveAttribute("content", "#ffd100");
 
-  await signIn(page, world.username);
+  await signIn(page, world.username, { asked: true });
+  // Signed in, on a page that has the band too.
+  const notNow = page.getByRole("button", { name: "Not now" });
+  await expect(notNow).toBeVisible();
+  await expect(bar).toHaveAttribute("content", "#ffd100");
+  await notNow.click();
   const arrive = page.getByRole("button", { name: "Arrive", exact: true });
   await expect(arrive).toHaveCSS("background-color", "rgb(255, 209, 0)");
   await expect(arrive).toHaveCSS("color", "rgb(0, 0, 0)");

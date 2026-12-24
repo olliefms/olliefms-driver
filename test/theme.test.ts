@@ -8,13 +8,20 @@ import answers from "./palettes.json" with { type: "json" };
 const url = "https://fleet.example.com/themes/acme/theme.json";
 const parse = (more: object = {}) => parseTheme({ format: 1, name: "Acme", ...more }, url);
 
+/** Holds a palette to the rules for a theme, and its buttons to the same. */
+const readable = (mode: Mode, { button, onButton, ...rest }: Palette) => {
+  if (contrast(button, onButton) < 4.5) throw new Error("onButton on button");
+  return parse({ colors: { [mode]: rest } });
+};
+
 it("measures contrast as WCAG does", () => {
   expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
   expect(contrast("#767676", "#ffffff")).toBeCloseTo(4.54, 2);
 });
 
 it("the built-in theme passes its own checks", () => {
-  expect(parse({ colors: BUILTIN.colors }).colors).toEqual(BUILTIN.colors);
+  for (const mode of ["light", "dark"] as const)
+    expect(readable(mode, BUILTIN.colors[mode] as Palette).colors).toEqual({ [mode]: BUILTIN.colors[mode] });
 });
 
 describe("a theme", () => {
@@ -80,7 +87,7 @@ describe("a company's main color", () => {
     for (const color of colors) {
       const palette = inColor(BUILTIN.colors[mode] as Palette, mode, color);
       // The rules a theme is held to.
-      expect(() => parse({ colors: { [mode]: { ...palette, navField: palette.nav } } }), color).not.toThrow();
+      expect(() => readable(mode, { ...palette, navField: palette.nav }), color).not.toThrow();
     }
   });
   it("is used as it is where it can be, and is darker at night", () => {
@@ -115,7 +122,7 @@ describe("a company's palette", () => {
           "successSoft",
         ] as const)
           expect(palette[name]).toBe(own(mode)[name]);
-        expect(() => parse({ colors: { [mode]: palette } }), `${brand.mainColor} ${mode}`).not.toThrow();
+        expect(() => readable(mode, palette), `${brand.mainColor} ${mode}`).not.toThrow();
       }
   });
 
@@ -157,9 +164,8 @@ describe("a company's palette", () => {
   });
 });
 
-it("a theme with an accent and no button color uses the accent for its buttons", () => {
+it("a theme has one color for buttons and marks, as in the office app", () => {
   const { light } = parse({ colors: { light: { accent: "#7a1fa2" } } }).colors;
   expect([light?.button, light?.onButton]).toEqual(["#7a1fa2", "#ffffff"]);
-  const own = parse({ colors: { light: { button: "#ffd100", onButton: "#000000" } } }).colors.light;
-  expect([own?.button, own?.accent]).toEqual(["#ffd100", BUILTIN.colors.light?.accent]);
+  expect(() => parse({ colors: { light: { button: "#ffd100" } } })).toThrow('unknown entry, "button"');
 });
