@@ -3,7 +3,7 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
-import { CALLBACK_PATH, createSession } from "./auth/session.js";
+import { CALLBACK_PATH, createSession, startsSignIn } from "./auth/session.js";
 import { HostUnreachable, loadConfig } from "./config.js";
 import { watchInstall } from "./install.js";
 import { readKept, soon } from "./kept.js";
@@ -46,6 +46,25 @@ async function start() {
         if (!session.signedIn()) signInProblem = plain(e);
       }
       history.replaceState(null, "", next);
+    }
+    if (startsSignIn(location.pathname)) {
+      // Gone from the address first, so that going back or a reload doesn't start it again.
+      history.replaceState(null, "", "/");
+      root.render(
+        <main className="notice">
+          <h1>Opening…</h1>
+        </main>,
+      );
+      // The Back button can bring this page back as it was left.
+      const back = (e: PageTransitionEvent) => e.persisted && location.reload();
+      addEventListener("pageshow", back);
+      try {
+        // Whoever is signed in here stays so until the new sign-in works.
+        return await session.signIn("/");
+      } catch (e) {
+        removeEventListener("pageshow", back);
+        if (!session.signedIn()) signInProblem = `The sign-in page could not be opened. ${plain(e, "")}`;
+      }
     }
     const reading = session.signedIn() ? readKept(session.signInId()) : Promise.resolve([]);
     const kept = await Promise.race([reading, soon()]);

@@ -23,6 +23,9 @@ it.each([
   ["/\\evil.example", "/"],
   ["javascript:alert(1)", "/"],
   ["/callback?code=x", "/"],
+  ["/sign-in", "/"],
+  ["/sign-in/", "/"],
+  ["/sign-in/x", "/sign-in/x"],
   [undefined, "/"],
 ])("goes back to %j as %j", (given, expected) => {
   expect(safePath(given)).toBe(expected);

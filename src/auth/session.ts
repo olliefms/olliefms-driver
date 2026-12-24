@@ -30,6 +30,8 @@ import { clearDraft } from "../scan/draft.js";
 export type Me = Result<"me.get">;
 
 export const CALLBACK_PATH = "/callback";
+/** Where the server's pages send somebody who has just chosen to sign in: it starts at once. */
+export const startsSignIn = (path: string) => /^\/sign-in\/*$/.test(path);
 /** What the app asks for at sign-in: a driver's own things. An owner who drives doesn't carry the office around. */
 const WANTED = [
   "me:read",
@@ -86,7 +88,8 @@ export function browserTokenStore(key: string): TokenStore {
 export function safePath(path: unknown): string {
   if (typeof path !== "string" || !URL.canParse(path, location.origin)) return "/";
   const url = new URL(path, location.origin);
-  if (!path.startsWith("/") || url.origin !== location.origin || url.pathname === CALLBACK_PATH) return "/";
+  if (!path.startsWith("/") || url.origin !== location.origin) return "/";
+  if (url.pathname === CALLBACK_PATH || startsSignIn(url.pathname)) return "/";
   return url.pathname + url.search + url.hash;
 }
 

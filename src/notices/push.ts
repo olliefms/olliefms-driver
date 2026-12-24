@@ -108,7 +108,13 @@ export async function turnOn(client: OllieClient, me: string, key: string): Prom
   return alone(async (): Promise<PushState> => {
     const old = await held();
     if (old && !madeWith(old, key)) await old.unsubscribe();
-    await subscribe(client, key);
+    try {
+      await subscribe(client, key);
+    } catch (e) {
+      // A demo sends nothing out, which isn't worth stopping anybody for.
+      if (e instanceof OllieApiError && e.code === "demo-blocked") return "unable";
+      throw e;
+    }
     localStorage.setItem(PUSH_KEY, me);
     return "on";
   });

@@ -195,6 +195,11 @@ Send drivers the app's address. It takes them through three steps:
   many are waiting. One limit: a trip that starts by itself when the last one ends
   is started by the server, so its times can be entered once the last departure
   has been sent.
+- **Signing in without a second press.** A link to `/sign-in` at the app's address starts the sign-in at once and
+  goes on to the first page. The server's demo uses it. Whoever is signed in on the phone stays so until the new
+  sign-in works.
+- **A demo.** The server refuses some things in a demo company, such as alerts and large files. The app passes on
+  what the server says about it.
 - **Features you don't use.** What the company has
   [switched off](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/feature-switches.md) on the
   server (`e409e0b` or later) is left out of the app: pay statements, receipts, defects, inspections, hours or tips. A
