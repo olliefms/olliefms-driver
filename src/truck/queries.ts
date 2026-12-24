@@ -1,8 +1,8 @@
-import { can } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { Me } from "../auth/session.js";
 import { useApp, useEntries, useMe } from "../context.js";
+import { can } from "../may.js";
 import { HOUR, MINUTE } from "../time.js";
 import { useTrips } from "../trips/queries.js";
 import { missing, withWaiting } from "./model.js";

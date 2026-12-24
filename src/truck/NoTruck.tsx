@@ -1,5 +1,5 @@
-import { can } from "@olliefms/sdk";
 import { useMe } from "../context.js";
+import { can } from "../may.js";
 import { Plain } from "../shell/Shell.js";
 
 /** In place of a page about the truck while it isn't known which that is. */

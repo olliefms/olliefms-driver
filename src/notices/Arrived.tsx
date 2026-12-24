@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useMe } from "../context.js";
-import { arrived, pageOfNotice } from "./model.js";
+import { arrived, linkOf } from "./model.js";
 import { closeShown, NOTED_KEY, noted, setNoted } from "./push.js";
 import { useAlerts, useMarkRead } from "./queries.js";
 
@@ -54,7 +54,7 @@ export function Arrived() {
     if (came.current.pathname !== pathname) came.current = { pathname, upTo: newest };
     if (pressed) return;
     for (const one of fresh) {
-      const page = pageOfNotice(one);
+      const page = linkOf(me, one);
       const there = !!page && (pathname === page || pathname === `${page}/changes`);
       if (!there || one.id > came.current.upTo || tried.current.has(one.id)) continue;
       tried.current.add(one.id);
@@ -86,7 +86,7 @@ export function Arrived() {
       {first && (
         <>
           <Link
-            to={(one && pageOfNotice(one)) ?? "/alerts"}
+            to={(one && linkOf(me, one)) ?? "/alerts"}
             onClick={() => press(() => one && mark.mutate({ id: one.id }))}
           >
             {one ? one.title : `${fresh.length} new alerts`}

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
-import { useApp, useTitle } from "../context.js";
+import { useApp, useMe, useTitle } from "../context.js";
+import { can, whyNot } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { money } from "../ui/money.js";
 import { Pdf } from "../ui/Pdf.js";
@@ -11,12 +12,15 @@ const METHOD = { ach: "ACH", check: "check", cash: "cash", card: "card", other: 
 export function Statement() {
   const { statement: id = "" } = useParams();
   const { client } = useApp().session;
+  const me = useMe();
   const { data, error } = useQuery({
     queryKey: ["statements", "one", id],
     queryFn: () => client.settlements.get(id),
     retry: false,
   });
   useTitle("Statement");
+  if (!can(me, "settlements.get"))
+    return <Plain title={whyNot(me, "settlements.get", "You can't open this")} />;
   if (!data) return error ? <Plain title="Can't open this statement">{<p>{error.message}</p>}</Plain> : null;
   const { payment } = data;
   return (

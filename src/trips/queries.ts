@@ -1,7 +1,7 @@
-import { can } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useApp, useEntries, useMe, useNow } from "../context.js";
+import { can } from "../may.js";
 import { MINUTE } from "../time.js";
 import { inOrder, OPEN, type Trip, withEntries } from "./model.js";
 import { type News, newsOf, unconfirmed } from "./news.js";
@@ -58,12 +58,14 @@ export function useTrip(id: string) {
 export function useTips(trip: Trip | undefined) {
   const { client } = useApp().session;
   const allowed = can(useMe(), "trips.tips");
-  return useQuery({
+  const { data } = useQuery({
     queryKey: ["tips", trip?.id ?? ""],
     enabled: allowed && !!trip,
     staleTime: 5 * MINUTE,
     queryFn: async () => (await client.trips.tips(trip?.id ?? "")).items,
-  }).data;
+  });
+  // The phone may still have some from before they were switched off.
+  return allowed ? data : undefined;
 }
 
 /** What the office changed on the driver's trips, until the driver says "Got it", which may not be sent yet. */

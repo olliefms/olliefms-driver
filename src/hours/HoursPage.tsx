@@ -1,6 +1,6 @@
-import { can } from "@olliefms/sdk";
 import { Link } from "react-router";
 import { useMe, useNow, useTitle } from "../context.js";
+import { can, whyNot } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { duration, when } from "../time.js";
 import type { Trip } from "../trips/model.js";
@@ -21,8 +21,7 @@ export function HoursPage() {
   const { hours, waiting, unusable, known, error } = useHours();
   const { current } = useTrips();
   const { data: plan, error: unplanned, dataUpdatedAt } = usePlan(current);
-  if (!can(me, "hos.available"))
-    return <Plain title="You can't open this">{<p>Ask your administrator.</p>}</Plain>;
+  if (!can(me, "hos.available")) return <Plain title={whyNot(me, "hos.available", "You can't open this")} />;
   if (!known && !hours)
     return error ? (
       <Plain title="Can't open your hours">{<p>{error.message}</p>}</Plain>

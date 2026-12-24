@@ -1,7 +1,7 @@
-import { can } from "@olliefms/sdk";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useMe, useNow, useTitle } from "../context.js";
+import { can, whyNot } from "../may.js";
 import { outbox, type Pages } from "../outbox.js";
 import { clearDraft, handOver, readDraft, setDraft, useDraft } from "../scan/draft.js";
 import { PageShots, tooMuch } from "../scan/PageShots.js";
@@ -59,7 +59,8 @@ export function InspectForm() {
     // Of an inspection that was never signed. Photos the phone has no room for may still be of a signed one.
     if (!resumed && !outbox.loose()) void clearDraft(photosOf(me.id));
   }, [resumed, me.id]);
-  if (!can(me, "me.submitInspection")) return <Plain title="You can't sign an inspection" />;
+  if (!can(me, "me.submitInspection"))
+    return <Plain title={whyNot(me, "me.submitInspection", "You can't sign an inspection")} />;
   const draft = held ?? fresh;
   if (!draft) {
     if (!equipment || !form) return <NoTruck error={error ?? noForm} />;

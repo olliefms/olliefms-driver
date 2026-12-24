@@ -296,6 +296,12 @@ export async function sendEntry(
         return "done";
       }
     }
+    if (e instanceof OllieApiError && e.code === "feature-off") {
+      // So that the app stops offering it.
+      queries.invalidateQueries({ queryKey: ["me"] });
+      // Nobody waits for these.
+      if (what.kind === "seen" || what.kind === "vote") return "done";
+    }
     // Whoever was never sent that trip has nothing to confirm, and nobody waits for it.
     if (missing && what.kind === "got") {
       queries.setQueryData<Item[]>(["trips", "changes"], (was) =>

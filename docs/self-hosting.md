@@ -195,6 +195,12 @@ Send drivers the app's address. It takes them through three steps:
   many are waiting. One limit: a trip that starts by itself when the last one ends
   is started by the server, so its times can be entered once the last departure
   has been sent.
+- **Features you don't use.** What the company has
+  [switched off](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/feature-switches.md) on the
+  server (`e409e0b` or later) is left out of the app: pay statements, receipts, defects, inspections, hours or tips. A
+  phone that is open notices when the app next comes into view. What a driver enters until then is refused and
+  stays on the phone for them to discard; only a vote on a tip or a "seen" on a defect just goes. An inspection or
+  review signed before the switch is still accepted.
 - **Papers.** Photos are made smaller on the phone, to at most 2,200 pixels a side,
   usually well under 1 MB a page. PDFs chosen from the phone go as they are. The server's
   `DOCUMENT_MAX_MB` limits one paper with all its pages (the app itself stops at

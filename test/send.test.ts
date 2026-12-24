@@ -261,3 +261,15 @@ it("lets go of a vote on a tip that is gone", async () => {
     refused: expect.stringContaining("no longer yours"),
   });
 });
+
+it("keeps what a company takes no more, but asks nothing of the driver where nobody waits for it", async () => {
+  const off = failing(answer(403, "feature-off"));
+  expect(await send(off, entry())).toEqual({ refused: "Your company has switched this off." });
+  const seen = { me: { acknowledgeDefect: async () => Promise.reject(answer(403, "feature-off")) } };
+  expect(
+    await send(
+      seen as unknown as OllieClient,
+      entry({ what: { kind: "seen", defect: "d", words: "12, Tires" } }),
+    ),
+  ).toBe("done");
+});

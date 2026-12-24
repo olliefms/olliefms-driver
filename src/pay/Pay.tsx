@@ -1,8 +1,9 @@
-import { can } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
+import { can, whyNot } from "../may.js";
+import { Plain } from "../shell/Shell.js";
 import { DAY, dayOf } from "../time.js";
 import { money } from "../ui/money.js";
 import { categoryOf, dated, period, verdict } from "./model.js";
@@ -15,9 +16,9 @@ export function Pay() {
     ...(can(me, "settlements.list") ? [["statements", "Statements"]] : []),
     ...(can(me, "expenses.list") ? [["receipts", "Receipts"]] : []),
   ] as [string, string][];
-  const [show, setShow] = useState(
-    () => tabs.find(([value]) => value === asked.get("show"))?.[0] ?? tabs[0]?.[0],
-  );
+  const [chosen, setShow] = useState(asked.get("show"));
+  const show = tabs.find(([value]) => value === chosen)?.[0] ?? tabs[0]?.[0];
+  if (!show) return <Plain title={whyNot(me, "settlements.list", "You can't open this")} />;
   return (
     <>
       <h1>Pay</h1>

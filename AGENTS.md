@@ -10,6 +10,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - `src/company.ts`: the company as anyone may see it, for the page before sign-in. `/v1/brand`, asked here and in
   `closed.ts`, is the one call that doesn't go through the SDK.
 - `src/closed.ts`: a company whose account is closed or suspended.
+- `src/may.ts`: what this driver is offered. Use its `can`, not the SDK's: it leaves out what the company switched off.
 - `src/install.ts`, `src/pages/InstallSteps.tsx`: putting the app on the phone.
 - `src/outbox.ts`: what the driver entered and the server doesn't have yet. `src/send.ts` sends one entry and
   decides what became of it. `src/trips/record.ts` is what the pages call.

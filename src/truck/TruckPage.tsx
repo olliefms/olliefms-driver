@@ -1,9 +1,9 @@
-import { can } from "@olliefms/sdk";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useEntries, useMe, useNow, useTitle } from "../context.js";
 import { KIND } from "../inspect/model.js";
 import { InspectionRows, SignRows, useDuties } from "../inspect/Reports.js";
+import { can, hasFeature } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { ago } from "../time.js";
 import { currentStop } from "../trips/model.js";
@@ -32,7 +32,8 @@ export function TruckPage() {
   /** The button pressed goes, so the keyboard goes on from the top. */
   const gone = () => heading.current?.focus({ preventScroll: true });
   if (!all) return <NoTruck error={error} />;
-  const { truck, trailers, defects = [], due = [] } = all;
+  const { truck, trailers, defects = [] } = all;
+  const due = hasFeature(me, "maintenance") ? (all.due ?? []) : [];
   if (!truck)
     return (
       <Plain title="You're not in a truck">
@@ -115,56 +116,60 @@ export function TruckPage() {
           !trailers.length && !lacks && <p>No trailer</p>
         )}
       </section>
-      <section className="card list" aria-label="Inspections">
-        <InspectionRows />
-      </section>
-      <section className="card list" aria-labelledby="defects">
-        <h2 id="defects">Defects</h2>
-        {defects.map((one) => (
-          <div key={one.id} className="row">
-            <span>
-              <b>
-                {one.unitNumber}, {defectName(one.category)}
-              </b>
-              <span className={one.unsafe ? "says warn" : "says"}>
-                {one.unsafe && "Not safe to drive. "}
-                {one.description}
+      {can(me, "me.inspections") && (
+        <section className="card list" aria-label="Inspections">
+          <InspectionRows />
+        </section>
+      )}
+      {hasFeature(me, "maintenance") && (
+        <section className="card list" aria-labelledby="defects">
+          <h2 id="defects">Defects</h2>
+          {defects.map((one) => (
+            <div key={one.id} className="row">
+              <span>
+                <b>
+                  {one.unitNumber}, {defectName(one.category)}
+                </b>
+                <span className={one.unsafe ? "says warn" : "says"}>
+                  {one.unsafe && "Not safe to drive. "}
+                  {one.description}
+                </span>
+                <small>
+                  Reported {ago(one.reportedAt, now)}
+                  {one.status === "scheduled" && ", repair scheduled"}
+                </small>
               </span>
-              <small>
-                Reported {ago(one.reportedAt, now)}
-                {one.status === "scheduled" && ", repair scheduled"}
-              </small>
-            </span>
-            {toSee.has(one) && (
-              <button
-                type="button"
-                className="button go"
-                aria-label={`I've seen it: ${one.description}`}
-                onClick={() => {
-                  gone();
-                  void sawDefect(one.id, `${one.unitNumber}, ${one.description}`);
-                }}
-              >
-                Seen
-              </button>
-            )}
-          </div>
-        ))}
-        {waiting.map(({ id, what, problem }) => (
-          <Link key={id} className="row" to="/unsent">
-            <b>{what.kind === "defect" && `${what.unit}, ${defectName(what.category)}`}</b>
-            <span className="warn">{problem ? "Not accepted" : "Waiting to send"}</span>
-          </Link>
-        ))}
-        {can(me, "me.reportDefect") ? (
-          <Link className="row sets" to="/truck/defect">
-            <b>{defects.length + waiting.length ? "Another defect" : "None reported"}</b>
-            <span>Report</span>
-          </Link>
-        ) : (
-          !defects.length && <p>None reported</p>
-        )}
-      </section>
+              {toSee.has(one) && (
+                <button
+                  type="button"
+                  className="button go"
+                  aria-label={`I've seen it: ${one.description}`}
+                  onClick={() => {
+                    gone();
+                    void sawDefect(one.id, `${one.unitNumber}, ${one.description}`);
+                  }}
+                >
+                  Seen
+                </button>
+              )}
+            </div>
+          ))}
+          {waiting.map(({ id, what, problem }) => (
+            <Link key={id} className="row" to="/unsent">
+              <b>{what.kind === "defect" && `${what.unit}, ${defectName(what.category)}`}</b>
+              <span className="warn">{problem ? "Not accepted" : "Waiting to send"}</span>
+            </Link>
+          ))}
+          {can(me, "me.reportDefect") ? (
+            <Link className="row sets" to="/truck/defect">
+              <b>{defects.length + waiting.length ? "Another defect" : "None reported"}</b>
+              <span>Report</span>
+            </Link>
+          ) : (
+            !defects.length && <p>None reported</p>
+          )}
+        </section>
+      )}
       <section className="card list" aria-label="Papers and service">
         {can(me, "me.permitBook") && (
           <Link className="row sets" to="/truck/permits">

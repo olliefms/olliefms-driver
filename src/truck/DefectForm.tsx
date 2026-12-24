@@ -1,7 +1,7 @@
-import { can } from "@olliefms/sdk";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useMe, useTitle } from "../context.js";
+import { can, whyNot } from "../may.js";
 import { type DefectCategory, type DefectOn, outbox } from "../outbox.js";
 import { handOver, readDraft, setDraft, useDraft } from "../scan/draft.js";
 import { PageShots, tooMuch } from "../scan/PageShots.js";
@@ -31,7 +31,8 @@ export function DefectForm() {
   useUnsaved(!!category || !!description || !!pages?.length);
   if (!all) return <NoTruck error={error} />;
   const { truck, trailers } = all;
-  if (!truck || !can(me, "me.reportDefect")) return <Plain title="You can't report a defect now" />;
+  if (!truck || !can(me, "me.reportDefect"))
+    return <Plain title={whyNot(me, "me.reportDefect", "You can't report a defect now")} />;
   const units: [id: string, name: string, unit: string, on: DefectOn][] = [
     [truck.id, `Truck ${truck.unitNumber}`, truck.unitNumber, { truckId: truck.id }],
   ];

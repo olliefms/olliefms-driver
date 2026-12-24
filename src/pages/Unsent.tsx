@@ -1,9 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useClosed } from "../closed.js";
 import { useApp, useEntries, useMe, useOnline, useTitle } from "../context.js";
 import { keepInspection, keptInspection, photosOf } from "../inspect/draft.js";
 import { withoutTrailer } from "../inspect/send.js";
+import { can } from "../may.js";
 import { byItself, type Entry, outbox } from "../outbox.js";
 import { readDraft, setDraft } from "../scan/draft.js";
 import { withdraw } from "../scan/withdraw.js";
@@ -83,13 +85,15 @@ function Waiting({ entry, online, closed }: { entry: Entry; online: boolean; clo
   const { client } = useApp().session;
   const me = useMe();
   const go = useNavigate();
+  const queries = useQueryClient();
   const [stopped, setStopped] = useState<string>();
   const [busy, setBusy] = useState(false);
   const { id, what, problem } = entry;
   const paper = what.kind === "paper";
   const giveUp = async () => {
     setBusy(true);
-    setStopped(await withdraw(client, entry));
+    setStopped(await withdraw(client, entry, true));
+    void queries.invalidateQueries({ queryKey: ["me"] });
     setBusy(false);
   };
   /** Its photos go back to where they were taken, and the form is filled in as it was. */
@@ -104,6 +108,7 @@ function Waiting({ entry, online, closed }: { entry: Entry; online: boolean; clo
       if (!why) return go("/scan", { state: { entry } });
       await setDraft(me.id, () => []);
       setStopped(why);
+      void queries.invalidateQueries({ queryKey: ["me"] });
     }
     setBusy(false);
   };
@@ -164,7 +169,7 @@ function Waiting({ entry, online, closed }: { entry: Entry; online: boolean; clo
               Send without {what.units[entry.without]}
             </button>
           )}
-          {problem && what.kind === "inspection" && (
+          {problem && what.kind === "inspection" && can(me, "me.submitInspection") && (
             <button type="button" className="button" disabled={busy} onClick={() => void reopen()}>
               Change
             </button>
@@ -174,7 +179,7 @@ function Waiting({ entry, online, closed }: { entry: Entry; online: boolean; clo
               Change
             </button>
           )}
-          {paper && !what.again && !what.defect && (
+          {paper && !what.again && !what.defect && (!what.receipt || can(me, "expenses.create")) && (
             <button type="button" className="button" disabled={busy} onClick={() => void change()}>
               Change
             </button>

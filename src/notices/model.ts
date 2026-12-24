@@ -1,4 +1,6 @@
-import type { Result } from "@olliefms/sdk";
+import type { OperationId, Result } from "@olliefms/sdk";
+import type { Me } from "../auth/session.js";
+import { can } from "../may.js";
 
 export type Notice = Result<"notifications.list">["items"][number];
 
@@ -18,6 +20,18 @@ export function pageOf(path: string | null | undefined): string | undefined {
   if (path === "/me/permit-book") return "/truck/permits";
   const [, kind = "", id] = /^\/(\w+)\/([\w-]+)$/.exec(path ?? "") ?? [];
   return id && Object.hasOwn(PAGES, kind) ? `${PAGES[kind]}/${id}` : undefined;
+}
+
+const NEEDS: [string, OperationId][] = [
+  ["/pay/receipts/", "expenses.get"],
+  ["/pay/statements/", "settlements.get"],
+];
+
+/** The same, where this driver may open it. What it tells of stays news without. */
+export function linkOf(me: Pick<Me, "scopes" | "scopePrefix">, notice: Pick<Notice, "path" | "payload">) {
+  const page = pageOfNotice(notice);
+  const call = NEEDS.find(([start]) => page?.startsWith(start))?.[1];
+  return call && !can(me, call) ? undefined : page;
 }
 
 /** The unread ones, newest first, that came after the last one dealt with. */

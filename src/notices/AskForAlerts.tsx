@@ -1,8 +1,8 @@
-import { can } from "@olliefms/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Me } from "../auth/session.js";
 import { useApp } from "../context.js";
+import { can } from "../may.js";
 import { Notice } from "../pages/SignedOut.js";
 import { plain } from "../problem.js";
 import { Awake, usePhoneAlerts } from "./PhoneAlerts.js";
