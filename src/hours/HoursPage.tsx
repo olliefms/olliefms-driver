@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useMe, useNow, useTitle } from "../context.js";
 import { can, whyNot } from "../may.js";
@@ -22,7 +22,7 @@ export function HoursPage() {
   useTitle("Hours");
   const me = useMe();
   const now = useNow();
-  const { hours, waiting, unusable, question, readAt, known, error } = useHours();
+  const { hours, waiting, unusable, question, answered, known, error } = useHours();
   const { current } = useTrips();
   const { data: plan, error: unplanned, dataUpdatedAt } = usePlan(current);
   if (!can(me, "hos.available")) return <Plain title={whyNot(me, "hos.available", "You can't open this")} />;
@@ -36,7 +36,7 @@ export function HoursPage() {
     <>
       <Back to="/more" />
       <h1>Hours left</h1>
-      {question && <Parked question={question} fresh={isFresh({ at: readAt }, now)} />}
+      {question && <Parked key={`${question.times.at(-1)?.from} ${question.still}`} question={question} />}
       {hours ? (
         <section className="card" aria-label="Hours left">
           <dl className="facts">
@@ -61,19 +61,26 @@ export function HoursPage() {
             </div>
             {hours.estimate && (
               <div>
-                <dt>Estimated since</dt>
+                <dt>Estimated</dt>
                 <dd>
                   From your truck
-                  <small>{when(hours.estimate.seenAt, undefined, now)}</small>
+                  <small>last seen {when(hours.estimate.seenAt, undefined, now)}</small>
                 </dd>
               </div>
             )}
           </dl>
+          {!!hours.estimate?.rests.length && !question && (
+            <p className="warn">Counts a rest that nobody confirmed.</p>
+          )}
           {!isFresh(hours, now) && <p className="warn">As of {when(hours.at, undefined, now)}.</p>}
         </section>
       ) : (
         !(question && unusable === "may_have_rested") && (
-          <p className="card">{OLD[unusable ?? "none"] ?? OLD.none}</p>
+          <p className="card">
+            {answered
+              ? "Working out your hours left. This needs signal."
+              : (OLD[unusable ?? "none"] ?? OLD.none)}
+          </p>
         )
       )}
       {can(me, "hos.hours.create") && (
@@ -94,11 +101,17 @@ export function HoursPage() {
 }
 
 /** One press settles what nobody can see from outside: whether a driver whose truck stood was off duty. */
-function Parked({ question, fresh }: { question: Question; fresh: boolean }) {
+function Parked({ question }: { question: Question }) {
   const me = useMe();
   const now = useNow();
   const { times, still, offDuty, onDuty } = question;
   const pressed = useRef(false);
+  // It can come up right under a thumb that was going for something else.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), 1_000);
+    return () => clearTimeout(timer);
+  }, []);
   const answer = (hours: NewHours) => {
     if (pressed.current) return;
     pressed.current = true;
@@ -110,6 +123,7 @@ function Parked({ question, fresh }: { question: Question; fresh: boolean }) {
       timezone: "",
       what: {
         kind: "hours",
+        answer: true,
         hours: { ...hours, ...(me.driverProfileId && { driverId: me.driverProfileId }) },
       },
     });
@@ -117,18 +131,18 @@ function Parked({ question, fresh }: { question: Question; fresh: boolean }) {
   };
   return (
     <section className="card" aria-labelledby="parked">
-      <h2 id="parked">{still ? "Truck parked. Off duty?" : "Truck was parked. Off duty?"}</h2>
+      <h2 id="parked">{times.length > 1 ? "Off duty all these times?" : "Off duty the whole time?"}</h2>
+      <p>Your truck {still ? "has stood" : "stood"} still:</p>
       {times.map(({ from, to }, i) => (
         <p key={from}>
-          {when(from, undefined, now)} to{" "}
-          {still && fresh && i === times.length - 1 ? "now" : when(to, undefined, now)}
+          {when(from, undefined, now)} to {still && i === times.length - 1 ? "now" : when(to, undefined, now)}
         </p>
       ))}
       <div className="two">
-        <button type="button" className="button go" onClick={() => answer(offDuty)}>
+        <button type="button" className="button go" disabled={!ready} onClick={() => answer(offDuty)}>
           Off duty
         </button>
-        <button type="button" className="button" onClick={() => answer(onDuty)}>
+        <button type="button" className="button" disabled={!ready} onClick={() => answer(onDuty)}>
           On duty
         </button>
       </div>
@@ -199,7 +213,7 @@ export function HoursRow() {
           <span>
             {duration(hours.drive)} drive
             {!isFresh(hours, now) && <small>As of {when(hours.at, undefined, now)}</small>}
-            {!!hours.estimate?.rests.length && <small className="warn">Confirm your rest</small>}
+            {question && <small className="warn">Confirm your rest</small>}
           </span>
         ) : (
           <span className="warn">{question ? "Were you off duty?" : "Update them"}</span>

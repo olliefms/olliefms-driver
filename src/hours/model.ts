@@ -47,10 +47,18 @@ export interface Question {
   offDuty: NewHours;
   onDuty: NewHours;
 }
-/** Whether to ask if the driver was off duty. A short stay that is over changes nothing either way. */
-export function questionOf(estimate: Estimate | undefined): Question | undefined {
+/**
+ * Whether to ask if the driver was off duty. Not under 10 hours: a driver who has just gone off duty would say yes for
+ * the unloading before it as well. Nor whether a truck still stands that nobody has looked at since `readAt`.
+ */
+export function questionOf(
+  estimate: Estimate | undefined,
+  readAt: number,
+  now: number,
+): Question | undefined {
   const parked = estimate?.parked;
-  if (!parked || (parked.counted === "short" && parked.to)) return undefined;
+  if (!parked || parked.counted === "short" || (!parked.to && !isFresh({ at: readAt }, now)))
+    return undefined;
   const { from, to, ifOffDuty, ifOnDuty } = parked;
   const before = estimate.rests.filter((one) => Date.parse(one.from) < Date.parse(from));
   return {
@@ -81,6 +89,7 @@ export function hoursOf(left: Left | undefined, readAt: number, entries: Entry[]
   const waiting = entries.findLast(({ what, problem }) => what.kind === "hours" && !problem)?.what;
   const known = left?.entered ? Date.parse(left.entered.asOf) : 0;
   if (waiting?.kind === "hours" && Date.parse(waiting.hours.asOf) >= known) {
+    if (waiting.answer) return undefined;
     const { status, driveMinutes, windowMinutes, cycleMinutes, asOf, restingSince } = waiting.hours;
     return {
       status,

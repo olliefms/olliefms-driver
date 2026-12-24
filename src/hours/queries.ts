@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useApp, useEntries, useMe } from "../context.js";
+import { useApp, useEntries, useMe, useNow } from "../context.js";
 import { can } from "../may.js";
 import { MINUTE } from "../time.js";
 import type { Trip } from "../trips/model.js";
@@ -9,6 +9,7 @@ export function useHours() {
   const { client } = useApp().session;
   const me = useMe();
   const entries = useEntries();
+  const now = useNow();
   const allowed = can(me, "hos.available");
   const {
     data: read,
@@ -29,12 +30,17 @@ export function useHours() {
   const data = allowed ? read : undefined;
   // Some are not sent yet, so no plan knows of them.
   const waiting = entries.some(({ what, problem }) => what.kind === "hours" && !problem);
+  const hours = allowed ? hoursOf(data ?? undefined, dataUpdatedAt, entries) : undefined;
   return {
-    hours: allowed ? hoursOf(data ?? undefined, dataUpdatedAt, entries) : undefined,
+    hours,
     waiting,
+    /** The driver said whether they were off duty, and the server hasn't said yet what that leaves. */
+    answered: !hours && (waiting || (!!data?.entered && !data.unusable)),
     /** Not once it was answered, or other hours were entered. */
-    question: waiting || !can(me, "hos.hours.create") ? undefined : questionOf(estimateOf(data ?? undefined)),
-    readAt: dataUpdatedAt,
+    question:
+      waiting || !can(me, "hos.hours.create")
+        ? undefined
+        : questionOf(estimateOf(data ?? undefined), dataUpdatedAt, now),
     unusable: (data?.unusable ?? null) as string | null,
     known: data !== undefined,
     error,

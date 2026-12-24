@@ -129,14 +129,17 @@ test("one press says whether the driver was off duty while the truck stood", asy
   });
   await signIn(page, world.username);
   await page.getByRole("link", { name: /Were you off duty/ }).click();
-  const question = page.getByRole("region", { name: "Truck was parked. Off duty?" });
+  const question = page.getByRole("region", { name: "Off duty the whole time?" });
   await expect(question).toBeVisible();
   await context.setOffline(true);
   await question.getByRole("button", { name: "Off duty" }).click();
   await expect(question).toBeHidden();
   await expect(page.getByText("1 waiting to send")).toBeVisible();
+  // Not the 11 hours of when that rest was over.
+  await expect(page.getByText("Working out your hours left.")).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByText("All sent")).toBeVisible(SOON);
+  await expect(page.getByText("Working out your hours left.")).toBeHidden(SOON);
   const { items } = await office("GET", `hos/hours?driverId=${world.driver.id}`);
   expect(items).toHaveLength(2);
   expect(items.find((one: { status: string }) => one.status === "off_duty")).toMatchObject({
