@@ -3,6 +3,9 @@ import { QueryClient } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import {
   aheadOf,
+  questionOf as ask,
+  type Estimate,
+  estimateOf,
   hoursOf,
   isFresh,
   type Left,
@@ -51,6 +54,58 @@ it("shows the server's hours until newer ones wait to be sent", () => {
   // Refused ones never count.
   expect(hoursOf(left, NOW, [entry({ problem: "No" } as Partial<Entry>)])).toMatchObject({ drive: 660 });
   expect(hoursOf({ ...left, now: null } as Left, NOW, [])).toBeUndefined();
+});
+
+const parked = (more: object = {}): Estimate => ({
+  seenAt: "2026-12-23T11:50:00Z",
+  rests: [],
+  parked: {
+    from: "2026-12-23T00:00:00Z",
+    to: "2026-12-23T11:00:00Z",
+    counted: "unconfirmed",
+    ifOffDuty: { ...typed, asOf: "2026-12-23T11:00:00.000Z", status: "off_duty" },
+    ifOnDuty: { ...typed, asOf: "2026-12-23T11:00:00.000Z", status: "on_duty" },
+    ...more,
+  },
+});
+
+const questionOf = (estimate: Estimate | undefined) => ask(estimate, READ, NOW);
+const READ = Date.parse("2026-12-23T11:55:00Z");
+it("asks about 10 hours or more, and whether a truck still stands only while that is known", () => {
+  expect(questionOf(parked())).toMatchObject({
+    still: false,
+    times: [{ from: "2026-12-23T00:00:00Z", to: "2026-12-23T11:00:00Z" }],
+    offDuty: { status: "off_duty" },
+    onDuty: { status: "on_duty" },
+  });
+  expect(questionOf(parked({ counted: "short", to: null }))).toBeUndefined();
+  expect(questionOf(parked({ to: null }))).toMatchObject({ still: true });
+  // Read before the signal went: the truck may have left.
+  expect(ask(parked({ to: null }), READ, READ + 16 * MINUTE)).toBeUndefined();
+  expect(ask(parked(), READ, READ + 16 * MINUTE)).toBeDefined();
+  expect(questionOf({ ...parked(), parked: null })).toBeUndefined();
+  // An older server says nothing of it.
+  expect(questionOf(estimateOf(left))).toBeUndefined();
+});
+
+it("never shows what an answer about the past leaves as what is left now", async () => {
+  const what: What = { kind: "hours", answer: true, hours: { ...typed, driveMinutes: 660 } };
+  expect(hoursOf(left, NOW, [entry({ what })])).toBeUndefined();
+  const queries = new QueryClient();
+  queries.setQueryData(["hours", "left"], left);
+  const create = async () => ({ ...what.hours, driverId: "d" });
+  const client = { hos: { hours: { create } } } as unknown as OllieClient;
+  expect(await sendEntry(client, queries, entry({ what }), async () => undefined)).toBe("done");
+  const now = queries.getQueryData<Left>(["hours", "left"]);
+  expect(now?.now).toBeNull();
+  expect(hoursOf(now, NOW, [])).toBeUndefined();
+});
+
+it("names every rest that the answer settles, each once", () => {
+  const first = { from: "2026-12-21T00:00:00Z", to: "2026-12-21T11:00:00Z" };
+  const last = { from: "2026-12-23T00:00:00Z", to: "2026-12-23T11:00:00Z" };
+  const asked = questionOf({ ...parked({ counted: "rest" }), rests: [first, last] });
+  expect(asked?.times).toEqual([first, last]);
 });
 
 it("says when figures are too old to go by", () => {

@@ -54,7 +54,7 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
   beside the entry (`pages`), and a paper that takes several requests moves on a step at a time.
 - The server takes no driver's paper that belongs to nothing: link it to a stop, or enter the receipt first.
 - **Hours never say more than the log did.** "Since" is never filled in for the driver, since an old rest carried over makes a tired
-  driver look rested; hours typed over 15 minutes before Save are asked for again; and the plan is hidden while hours wait to be sent.
+  driver look rested; hours typed over 15 minutes before Save are asked for again; and the plan is hidden while hours wait to be sent. The form never starts from the hours entered before: an old rest would count as unbroken. An answer about time parked (`answer`) is about the past, so its figures are never shown as what is left.
 - **A signed inspection report is sent as it was signed,** in the truck's lane, after the hook of a trailer it covers and before the next
   signature. Its photos follow by themselves. The list and the words to sign stay what they were when the driver began.
 - **Never say that a report with nothing wrong is required by law.** The company decides whether to ask for one.

@@ -28,7 +28,7 @@ async function show(queries: QueryClient, trip: Trip) {
 }
 
 /** Until the server is asked again, what it was just given is what is left. Not over newer hours from elsewhere. */
-function showHours(queries: QueryClient, entered: Result<"hos.hours.create">) {
+function showHours(queries: QueryClient, entered: Result<"hos.hours.create">, answer = false) {
   const { asOf, driverId, driveMinutes, windowMinutes, cycleMinutes } = entered;
   const was = queries.getQueryData<Left | null>(["hours", "left"]);
   if (was?.entered && Date.parse(was.entered.asOf) > Date.parse(asOf)) return;
@@ -39,7 +39,8 @@ function showHours(queries: QueryClient, entered: Result<"hos.hours.create">) {
     {
       driver: was?.driver ?? { id: driverId, name: "" },
       entered,
-      now: { driveMinutes, windowMinutes, cycleMinutes, breakMinutes, drivableMinutes },
+      // An answer is about a time that is over, and the truck may have driven since.
+      now: answer ? null : { driveMinutes, windowMinutes, cycleMinutes, breakMinutes, drivableMinutes },
       unusable: null,
     },
     { updatedAt: Date.parse(asOf) },
@@ -189,7 +190,7 @@ export async function sendEntry(
       return "done";
     }
     if (what.kind === "hours") {
-      showHours(queries, await client.hos.hours.create(what.hours, { idempotencyKey }));
+      showHours(queries, await client.hos.hours.create(what.hours, { idempotencyKey }), what.answer);
       // The entry doesn't wait for these, and with no signal by now they may never come.
       queries.invalidateQueries({ queryKey: ["hours", "left"] });
       queries.resetQueries({ queryKey: ["hours", "plan"] });

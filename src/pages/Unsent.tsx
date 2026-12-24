@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useClosed } from "../closed.js";
 import { useApp, useEntries, useMe, useOnline, useTitle } from "../context.js";
+import { STATUS } from "../hours/model.js";
 import { keepInspection, keptInspection, photosOf } from "../inspect/draft.js";
 import { withoutTrailer } from "../inspect/send.js";
 import { can } from "../may.js";
@@ -42,7 +43,8 @@ export function entryWords({ what, tripNumber, timezone, undone }: Entry): strin
   if (what.kind === "defectPhotos") return `Photos, ${what.words}`;
   if (what.kind === "review") return `Read and signed: ${what.words}`;
   if (what.kind === "got") return `Got it, trip ${tripNumber}`;
-  if (what.kind === "hours") return `Hours, ${duration(what.hours.driveMinutes)} drive`;
+  if (what.kind === "hours")
+    return `${STATUS[what.hours.status]}, ${duration(what.hours.driveMinutes)} drive`;
   const name = what.field === "actualArrival" ? "Arrived" : "Departed";
   if (undone && what.to) return `Undo: ${name.toLowerCase()} ${when(what.to, timezone)}`;
   return what.to ? `${name} ${when(what.to, timezone)}` : `${name}: cleared`;
