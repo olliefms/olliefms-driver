@@ -78,12 +78,7 @@ export type What =
   /** "Got it": the driver knows of a trip's changes, up to the version shown. */
   | { kind: "got"; version: number }
   /** What is left on the driver's log, for planning. */
-  | {
-      kind: "hours";
-      hours: Body<"hos.hours.create"> & { asOf: string };
-      /** Whether the driver was off duty in the past, so these are not what is left now. */
-      answer?: true;
-    }
+  | { kind: "hours"; hours: Body<"hos.hours.create"> & { asOf: string } }
   | Paper;
 
 /** A trailer the server knows. */

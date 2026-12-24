@@ -86,65 +86,51 @@ test("a rest entered before is never taken for the one that begins now", async (
   expect(Date.parse(last.asOf) - Date.parse(last.restingSince)).toBeLessThan(60_000);
 });
 
-test("one press says whether the driver was off duty while the truck stood", async ({ page, context }) => {
+test("a rest that was broken by driving is said to be, until it is entered right", async ({ page }) => {
   const world = await driverWithTrip();
+  const old = at(-10);
   await office("POST", "hos/hours", {
     driverId: world.driver.id,
-    status: "on_duty",
-    asOf: at(-13),
-    driveMinutes: 200,
-    windowMinutes: 300,
-    cycleMinutes: 2_000,
-  });
-  const ready = (status: string, driveMinutes: number) => ({
+    status: "off_duty",
     asOf: at(-1),
-    status,
-    driveMinutes,
-    windowMinutes: driveMinutes,
-    cycleMinutes: 1_900,
-    breakMinutes: 0,
-    restingSince: status === "off_duty" ? at(-12) : null,
-    recapMinutes: [],
+    driveMinutes: 300,
+    windowMinutes: 400,
+    cycleMinutes: 2_000,
+    restingSince: old,
   });
-  const estimate = {
-    seenAt: at(0),
-    rests: [],
-    parked: {
-      from: at(-12),
-      to: at(-1),
-      atStop: true,
-      counted: "unconfirmed",
-      ifOffDuty: ready("off_duty", 660),
-      ifOnDuty: ready("on_duty", 0),
-    },
-  };
-  // The server these tests run against is from before it carried hours on.
+  const parked: { from: string; to: string }[] = [];
+  // The server these tests run against is from before it could tell.
   await page.route(`${SERVER}/v1/hos/available**`, async (route) => {
     const response = await route.fetch();
     const { items, ...rest } = await response.json();
-    const asked = items.map((one: { entered: { status: string } | null }) =>
-      one.entered?.status === "on_duty" ? { ...one, now: null, unusable: "may_have_rested", estimate } : one,
-    );
-    await route.fulfill({ response, json: { ...rest, items: asked } });
+    const told = items.map((one: { entered: { restingSince: string | null } | null }) => ({
+      ...one,
+      estimate: { seenAt: at(0), rests: parked },
+      restBroken: !!one.entered?.restingSince && Date.parse(one.entered.restingSince) === Date.parse(old),
+    }));
+    await route.fulfill({ response, json: { ...rest, items: told } });
   });
   await signIn(page, world.username);
-  await page.getByRole("link", { name: /Were you off duty/ }).click();
-  const question = page.getByRole("region", { name: "Off duty the whole time?" });
-  await expect(question).toBeVisible();
-  await context.setOffline(true);
-  await question.getByRole("button", { name: "Off duty" }).click();
-  await expect(question).toBeHidden();
-  await expect(page.getByText("1 waiting to send")).toBeVisible();
-  // Not the 11 hours of when that rest was over.
-  await expect(page.getByText("Working out your hours left.")).toBeVisible();
-  await context.setOffline(false);
+  await page.getByRole("link", { name: /^Hours/ }).click();
+  const broken = page.getByText("Driving or work came after that rest began.");
+  await expect(broken).toBeVisible();
+  await expect(page.getByText("From your truck")).toBeVisible();
+  await page.getByRole("link", { name: "Update" }).click();
+  await page.getByLabel("Drive, hours").fill("5");
+  await page.getByLabel("Shift, hours").fill("6");
+  await page.getByLabel("Cycle, hours").fill("30");
+  await page.getByRole("radio", { name: "Off duty" }).check();
+  await expect(page.getByLabel(/^Since/)).toHaveValue("");
+  await page.getByRole("button", { name: "Now" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("All sent")).toBeVisible(SOON);
-  await expect(page.getByText("Working out your hours left.")).toBeHidden(SOON);
-  const { items } = await office("GET", `hos/hours?driverId=${world.driver.id}`);
-  expect(items).toHaveLength(2);
-  expect(items.find((one: { status: string }) => one.status === "off_duty")).toMatchObject({
-    driverId: world.driver.id,
-    driveMinutes: 660,
-  });
-  await expect(question).toBeHidden();
+  await expect(page.getByRole("region", { name: "Hours left" })).toBeVisible();
+  await expect(broken).toBeHidden();
+  // A night parked since.
+  parked.push({ from: at(-12), to: at(-1) });
+  await page.reload();
+  await expect(page.getByText(/^Counts .* to .* parked as a rest\.$/)).toBeVisible();
+  await page.getByRole("link", { name: "Trip", exact: true }).click();
+  await expect(page.getByRole("link", { name: /^Hours.*Estimated/ })).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });

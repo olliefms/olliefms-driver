@@ -1,15 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { useApp, useEntries, useMe, useNow } from "../context.js";
+import { useApp, useEntries, useMe } from "../context.js";
 import { can } from "../may.js";
 import { MINUTE } from "../time.js";
 import type { Trip } from "../trips/model.js";
-import { estimateOf, hoursOf, questionOf } from "./model.js";
+import { hoursOf } from "./model.js";
 
 export function useHours() {
   const { client } = useApp().session;
   const me = useMe();
   const entries = useEntries();
-  const now = useNow();
   const allowed = can(me, "hos.available");
   const {
     data: read,
@@ -34,13 +33,6 @@ export function useHours() {
   return {
     hours,
     waiting,
-    /** The driver said whether they were off duty, and the server hasn't said yet what that leaves. */
-    answered: !hours && (waiting || (!!data?.entered && !data.unusable)),
-    /** Not once it was answered, or other hours were entered. */
-    question:
-      waiting || !can(me, "hos.hours.create")
-        ? undefined
-        : questionOf(estimateOf(data ?? undefined), dataUpdatedAt, now),
     unusable: (data?.unusable ?? null) as string | null,
     known: data !== undefined,
     error,
