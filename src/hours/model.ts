@@ -21,6 +21,8 @@ export const MOST = { drive: 660, shift: 840, cycle: 4_200, break: 480 };
 /** What the truck's positions added since the hours were entered. Servers before bf5e619 don't say. */
 export interface Estimate {
   seenAt: string;
+  /** Time parked that counts as 10 hours off duty, though nobody said so. */
+  rests?: { from: string; to: string }[];
 }
 export const estimateOf = (left: Left | undefined): Estimate | undefined =>
   (left as { estimate?: Estimate | null } | undefined)?.estimate ?? undefined;

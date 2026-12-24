@@ -22,6 +22,8 @@ export function HoursPage() {
   const { hours, waiting, unusable, known, error } = useHours();
   const { current } = useTrips();
   const { data: plan, error: unplanned, dataUpdatedAt } = usePlan(current);
+  /** The last, which the clocks start from. One before it, or a broken one entered, no longer matters. */
+  const rest = hours?.estimate?.rests?.at(-1);
   if (!can(me, "hos.available")) return <Plain title={whyNot(me, "hos.available", "You can't open this")} />;
   if (!known && !hours)
     return error ? (
@@ -65,11 +67,16 @@ export function HoursPage() {
               </div>
             )}
           </dl>
-          {hours.restBroken && (
+          {rest ? (
             <p className="warn">
-              You drove after the rest you entered began, so it counts from {when(hours.asOf, undefined, now)}
-              .
+              Counts {when(rest.from, undefined, now)} to {when(rest.to, undefined, now)} parked as a rest.
             </p>
+          ) : (
+            hours.restBroken && (
+              <p className="warn">
+                Driving or work came after that rest began. It counts from {when(hours.asOf, undefined, now)}.
+              </p>
+            )
           )}
           {!isFresh(hours, now) && <p className="warn">As of {when(hours.at, undefined, now)}.</p>}
         </section>

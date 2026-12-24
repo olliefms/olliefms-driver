@@ -98,23 +98,23 @@ test("a rest that was broken by driving is said to be, until it is entered right
     cycleMinutes: 2_000,
     restingSince: old,
   });
+  const parked: { from: string; to: string }[] = [];
   // The server these tests run against is from before it could tell.
   await page.route(`${SERVER}/v1/hos/available**`, async (route) => {
     const response = await route.fetch();
     const { items, ...rest } = await response.json();
     const told = items.map((one: { entered: { restingSince: string | null } | null }) => ({
       ...one,
-      estimate: { seenAt: at(0), rests: [], parked: null },
+      estimate: { seenAt: at(0), rests: parked },
       restBroken: !!one.entered?.restingSince && Date.parse(one.entered.restingSince) === Date.parse(old),
     }));
     await route.fulfill({ response, json: { ...rest, items: told } });
   });
   await signIn(page, world.username);
   await page.getByRole("link", { name: /^Hours/ }).click();
-  const broken = page.getByText("You drove after the rest you entered began.");
+  const broken = page.getByText("Driving or work came after that rest began.");
   await expect(broken).toBeVisible();
   await expect(page.getByText("From your truck")).toBeVisible();
-  await expect(page.getByText("Off duty the whole time?")).toHaveCount(0);
   await page.getByRole("link", { name: "Update" }).click();
   await page.getByLabel("Drive, hours").fill("5");
   await page.getByLabel("Shift, hours").fill("6");
@@ -126,5 +126,11 @@ test("a rest that was broken by driving is said to be, until it is entered right
   await expect(page.getByText("All sent")).toBeVisible(SOON);
   await expect(page.getByRole("region", { name: "Hours left" })).toBeVisible();
   await expect(broken).toBeHidden();
+  // A night parked since.
+  parked.push({ from: at(-12), to: at(-1) });
+  await page.reload();
+  await expect(page.getByText(/^Counts .* to .* parked as a rest\.$/)).toBeVisible();
+  await page.getByRole("link", { name: "Trip", exact: true }).click();
+  await expect(page.getByRole("link", { name: /^Hours.*Estimated/ })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
