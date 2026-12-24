@@ -1,14 +1,11 @@
-import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useMe, useNow, useTitle } from "../context.js";
 import { can, whyNot } from "../may.js";
-import { outbox } from "../outbox.js";
 import { Back, Plain } from "../shell/Shell.js";
-import { saySending } from "../shell/said.js";
 import { duration, when } from "../time.js";
 import type { Trip } from "../trips/model.js";
 import { useTrips } from "../trips/queries.js";
-import { aheadOf, isFresh, type NewHours, type Plan, type Question, STATUS } from "./model.js";
+import { aheadOf, isFresh, type Plan, STATUS } from "./model.js";
 import { useHours, usePlan } from "./queries.js";
 
 const OLD: Record<string, string> = {
@@ -22,7 +19,7 @@ export function HoursPage() {
   useTitle("Hours");
   const me = useMe();
   const now = useNow();
-  const { hours, waiting, unusable, question, answered, known, error } = useHours();
+  const { hours, waiting, unusable, known, error } = useHours();
   const { current } = useTrips();
   const { data: plan, error: unplanned, dataUpdatedAt } = usePlan(current);
   if (!can(me, "hos.available")) return <Plain title={whyNot(me, "hos.available", "You can't open this")} />;
@@ -36,7 +33,6 @@ export function HoursPage() {
     <>
       <Back to="/more" />
       <h1>Hours left</h1>
-      {question && <Parked key={`${question.times.at(-1)?.from} ${question.still}`} question={question} />}
       {hours ? (
         <section className="card" aria-label="Hours left">
           <dl className="facts">
@@ -69,28 +65,23 @@ export function HoursPage() {
               </div>
             )}
           </dl>
-          {!!hours.estimate?.rests.length && !question && (
-            <p className="warn">Counts a rest that nobody confirmed.</p>
+          {hours.restBroken && (
+            <p className="warn">
+              You drove after the rest you entered began, so it counts from {when(hours.asOf, undefined, now)}
+              .
+            </p>
           )}
           {!isFresh(hours, now) && <p className="warn">As of {when(hours.at, undefined, now)}.</p>}
         </section>
       ) : (
-        !(question && unusable === "may_have_rested") && (
-          <p className="card">
-            {answered
-              ? "Working out your hours left. This needs signal."
-              : (OLD[unusable ?? "none"] ?? OLD.none)}
-          </p>
-        )
+        <p className="card">{OLD[unusable ?? "none"] ?? OLD.none}</p>
       )}
       {can(me, "hos.hours.create") && (
         <Link className="button go" to="/hours/enter">
           {hours ? "Update" : "Enter hours"}
         </Link>
       )}
-      {current && !waiting && plan && (
-        <Planned plan={plan} trip={current} at={dataUpdatedAt} asked={!!question} />
-      )}
+      {current && !waiting && plan && <Planned plan={plan} trip={current} at={dataUpdatedAt} />}
       {current && !waiting && !plan && unplanned && (
         <p className="card">
           Trip {current.tripNumber} can't be planned. {unplanned.message}
@@ -100,70 +91,18 @@ export function HoursPage() {
   );
 }
 
-/** One press settles what nobody can see from outside: whether a driver whose truck stood was off duty. */
-function Parked({ question }: { question: Question }) {
-  const me = useMe();
-  const now = useNow();
-  const { times, still, offDuty, onDuty } = question;
-  const pressed = useRef(false);
-  // It can come up right under a thumb that was going for something else.
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setReady(true), 1_000);
-    return () => clearTimeout(timer);
-  }, []);
-  const answer = (hours: NewHours) => {
-    if (pressed.current) return;
-    pressed.current = true;
-    void outbox.add({
-      trip: "",
-      tripNumber: "",
-      stop: "",
-      stopName: "",
-      timezone: "",
-      what: {
-        kind: "hours",
-        answer: true,
-        hours: { ...hours, ...(me.driverProfileId && { driverId: me.driverProfileId }) },
-      },
-    });
-    saySending();
-  };
-  return (
-    <section className="card" aria-labelledby="parked">
-      <h2 id="parked">{times.length > 1 ? "Off duty all these times?" : "Off duty the whole time?"}</h2>
-      <p>Your truck {still ? "has stood" : "stood"} still:</p>
-      {times.map(({ from, to }, i) => (
-        <p key={from}>
-          {when(from, undefined, now)} to {still && i === times.length - 1 ? "now" : when(to, undefined, now)}
-        </p>
-      ))}
-      <div className="two">
-        <button type="button" className="button go" disabled={!ready} onClick={() => answer(offDuty)}>
-          Off duty
-        </button>
-        <button type="button" className="button" disabled={!ready} onClick={() => answer(onDuty)}>
-          On duty
-        </button>
-      </div>
-    </section>
-  );
-}
-
 const VERDICT: Record<Plan["verdict"], string> = {
   on_time: "On time",
   late: "Late",
   unknown: "Not sure",
 };
 
-function Planned({ plan, trip, at, asked }: { plan: Plan; trip: Trip; at: number; asked: boolean }) {
+function Planned({ plan, trip, at }: { plan: Plan; trip: Trip; at: number }) {
   const now = useNow();
   const ahead = aheadOf(plan, trip.stops ?? []);
   // On a team, or after an earlier trip, it may be about somebody else, and the server says whom.
   const mine = plan.drivers.length === 1 && !plan.after.length;
   const moved = mine && plan.warnings.some(({ code }) => code === "truck_moved");
-  // Asked above, with the times.
-  const told = [...(moved ? ["truck_moved"] : []), ...(mine && asked ? ["rest_estimated"] : [])];
   return (
     <section className="card list" aria-labelledby="plan">
       <h2 id="plan">Plan for trip {trip.tripNumber}</h2>
@@ -186,7 +125,7 @@ function Planned({ plan, trip, at, asked }: { plan: Plan; trip: Trip; at: number
         </div>
       ))}
       {plan.warnings
-        .filter(({ code }) => !told.includes(code))
+        .filter(({ code }) => !(moved && code === "truck_moved"))
         .map(({ code, message }) => (
           <p key={`${code} ${message}`} className="warn">
             {message}
@@ -203,7 +142,7 @@ function Planned({ plan, trip, at, asked }: { plan: Plan; trip: Trip; at: number
 /** On the trip's page, for a driver who keeps their hours here. */
 export function HoursRow() {
   const now = useNow();
-  const { hours, unusable, question } = useHours();
+  const { hours, unusable } = useHours();
   if (!hours && (!unusable || unusable === "none")) return null;
   return (
     <section className="card list" aria-label="Hours">
@@ -213,10 +152,10 @@ export function HoursRow() {
           <span>
             {duration(hours.drive)} drive
             {!isFresh(hours, now) && <small>As of {when(hours.at, undefined, now)}</small>}
-            {question && <small className="warn">Confirm your rest</small>}
+            {hours.estimate && <small>Estimated</small>}
           </span>
         ) : (
-          <span className="warn">{question ? "Were you off duty?" : "Update them"}</span>
+          <span className="warn">Update them</span>
         )}
       </Link>
     </section>

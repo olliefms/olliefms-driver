@@ -229,8 +229,8 @@ Send drivers the app's address. It takes them through three steps:
   paper log, and see the server's plan for the trip: breaks, rests and when each stop
   is reached. The app is no ELD and keeps no record of duty status. Hours typed without
   signal count from when they were typed. A server from `bf5e619` on carries them on from the
-  truck's positions. The app then says that they are estimated, and where the truck stood for 10 hours or
-  more asks whether the driver was off duty, which one press answers. `HOS_FROM_POSITIONS=off` on the server turns this
+  truck's positions. The app then says that they are estimated, and the driver can enter the right ones at
+  any time. It doesn't ask about time parked. `HOS_FROM_POSITIONS=off` on the server turns this
   off. Set the fleet's 60 or 70 hour cycle on the server
   (its docs/operations/hours-of-service.md).
 - **Truck.** A driver seated in a truck can hook and drop its trailers, report a defect

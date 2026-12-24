@@ -1,6 +1,6 @@
 import { OllieApiError, type OllieClient, type Result } from "@olliefms/sdk";
 import type { QueryClient } from "@tanstack/react-query";
-import type { Left } from "./hours/model.js";
+import { type Left, restBrokenIn } from "./hours/model.js";
 import { isOfInspection, sendOfInspection } from "./inspect/send.js";
 import type { Entry, Outcome, Pages, Paper } from "./outbox.js";
 import { plain } from "./problem.js";
@@ -28,7 +28,7 @@ async function show(queries: QueryClient, trip: Trip) {
 }
 
 /** Until the server is asked again, what it was just given is what is left. Not over newer hours from elsewhere. */
-function showHours(queries: QueryClient, entered: Result<"hos.hours.create">, answer = false) {
+function showHours(queries: QueryClient, entered: Result<"hos.hours.create">) {
   const { asOf, driverId, driveMinutes, windowMinutes, cycleMinutes } = entered;
   const was = queries.getQueryData<Left | null>(["hours", "left"]);
   if (was?.entered && Date.parse(was.entered.asOf) > Date.parse(asOf)) return;
@@ -39,10 +39,10 @@ function showHours(queries: QueryClient, entered: Result<"hos.hours.create">, an
     {
       driver: was?.driver ?? { id: driverId, name: "" },
       entered,
-      // An answer is about a time that is over, and the truck may have driven since.
-      now: answer ? null : { driveMinutes, windowMinutes, cycleMinutes, breakMinutes, drivableMinutes },
+      now: { driveMinutes, windowMinutes, cycleMinutes, breakMinutes, drivableMinutes },
       unusable: null,
-    },
+      ...(restBrokenIn(entered) && { restBroken: true }),
+    } as Left,
     { updatedAt: Date.parse(asOf) },
   );
 }
@@ -190,7 +190,7 @@ export async function sendEntry(
       return "done";
     }
     if (what.kind === "hours") {
-      showHours(queries, await client.hos.hours.create(what.hours, { idempotencyKey }), what.answer);
+      showHours(queries, await client.hos.hours.create(what.hours, { idempotencyKey }));
       // The entry doesn't wait for these, and with no signal by now they may never come.
       queries.invalidateQueries({ queryKey: ["hours", "left"] });
       queries.resetQueries({ queryKey: ["hours", "plan"] });
