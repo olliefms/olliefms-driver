@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { at, driverWithTrip, office, signIn } from "./people.js";
+import { SERVER } from "./setup.js";
 
 const SOON = { timeout: 15_000 };
 
@@ -83,4 +84,64 @@ test("a rest entered before is never taken for the one that begins now", async (
   const { items } = await office("GET", `hos/hours?driverId=${world.driver.id}`);
   const last = items.find((one: { driveMinutes: number }) => one.driveMinutes === 90);
   expect(Date.parse(last.asOf) - Date.parse(last.restingSince)).toBeLessThan(60_000);
+});
+
+test("one press says whether the driver was off duty while the truck stood", async ({ page, context }) => {
+  const world = await driverWithTrip();
+  await office("POST", "hos/hours", {
+    driverId: world.driver.id,
+    status: "on_duty",
+    asOf: at(-13),
+    driveMinutes: 200,
+    windowMinutes: 300,
+    cycleMinutes: 2_000,
+  });
+  const ready = (status: string, driveMinutes: number) => ({
+    asOf: at(-1),
+    status,
+    driveMinutes,
+    windowMinutes: driveMinutes,
+    cycleMinutes: 1_900,
+    breakMinutes: 0,
+    restingSince: status === "off_duty" ? at(-12) : null,
+    recapMinutes: [],
+  });
+  const estimate = {
+    seenAt: at(0),
+    rests: [],
+    parked: {
+      from: at(-12),
+      to: at(-1),
+      atStop: true,
+      counted: "unconfirmed",
+      ifOffDuty: ready("off_duty", 660),
+      ifOnDuty: ready("on_duty", 0),
+    },
+  };
+  // The server these tests run against is from before it carried hours on.
+  await page.route(`${SERVER}/v1/hos/available**`, async (route) => {
+    const response = await route.fetch();
+    const { items, ...rest } = await response.json();
+    const asked = items.map((one: { entered: { status: string } | null }) =>
+      one.entered?.status === "on_duty" ? { ...one, now: null, unusable: "may_have_rested", estimate } : one,
+    );
+    await route.fulfill({ response, json: { ...rest, items: asked } });
+  });
+  await signIn(page, world.username);
+  await page.getByRole("link", { name: /Were you off duty/ }).click();
+  const question = page.getByRole("region", { name: "Truck was parked. Off duty?" });
+  await expect(question).toBeVisible();
+  await context.setOffline(true);
+  await question.getByRole("button", { name: "Off duty" }).click();
+  await expect(question).toBeHidden();
+  await expect(page.getByText("1 waiting to send")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByText("All sent")).toBeVisible(SOON);
+  const { items } = await office("GET", `hos/hours?driverId=${world.driver.id}`);
+  expect(items).toHaveLength(2);
+  expect(items.find((one: { status: string }) => one.status === "off_duty")).toMatchObject({
+    driverId: world.driver.id,
+    driveMinutes: 660,
+  });
+  await expect(question).toBeHidden();
 });

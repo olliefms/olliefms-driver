@@ -3,12 +3,15 @@ import { QueryClient } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import {
   aheadOf,
+  type Estimate,
+  estimateOf,
   hoursOf,
   isFresh,
   type Left,
   minutesOf,
   type NewHours,
   type Plan,
+  questionOf,
 } from "../src/hours/model.js";
 import { createOutbox, type Entry, type What } from "../src/outbox.js";
 import { sendEntry } from "../src/send.js";
@@ -51,6 +54,44 @@ it("shows the server's hours until newer ones wait to be sent", () => {
   // Refused ones never count.
   expect(hoursOf(left, NOW, [entry({ problem: "No" } as Partial<Entry>)])).toMatchObject({ drive: 660 });
   expect(hoursOf({ ...left, now: null } as Left, NOW, [])).toBeUndefined();
+});
+
+const parked = (more: object = {}): Estimate => ({
+  seenAt: "2026-12-23T11:50:00Z",
+  rests: [],
+  parked: {
+    from: "2026-12-23T00:00:00Z",
+    to: "2026-12-23T11:00:00Z",
+    counted: "unconfirmed",
+    ifOffDuty: { ...typed, asOf: "2026-12-23T11:00:00.000Z", status: "off_duty" },
+    ifOnDuty: { ...typed, asOf: "2026-12-23T11:00:00.000Z", status: "on_duty" },
+    ...more,
+  },
+});
+
+it("asks about a long stop, and about a short one only while it lasts", () => {
+  expect(questionOf(parked())).toMatchObject({
+    still: false,
+    times: [{ from: "2026-12-23T00:00:00Z", to: "2026-12-23T11:00:00Z" }],
+    offDuty: { status: "off_duty" },
+    onDuty: { status: "on_duty" },
+  });
+  expect(questionOf(parked({ counted: "short" }))).toBeUndefined();
+  // Until when it is known, which the server's answer says.
+  expect(questionOf(parked({ counted: "short", to: null }))).toMatchObject({
+    still: true,
+    times: [{ to: "2026-12-23T11:00:00.000Z" }],
+  });
+  expect(questionOf({ ...parked(), parked: null })).toBeUndefined();
+  // An older server says nothing of it.
+  expect(questionOf(estimateOf(left))).toBeUndefined();
+});
+
+it("names every rest that the answer settles, each once", () => {
+  const first = { from: "2026-12-21T00:00:00Z", to: "2026-12-21T11:00:00Z" };
+  const last = { from: "2026-12-23T00:00:00Z", to: "2026-12-23T11:00:00Z" };
+  const asked = questionOf({ ...parked({ counted: "rest" }), rests: [first, last] });
+  expect(asked?.times).toEqual([first, last]);
 });
 
 it("says when figures are too old to go by", () => {

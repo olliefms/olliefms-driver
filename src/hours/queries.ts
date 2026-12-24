@@ -3,7 +3,7 @@ import { useApp, useEntries, useMe } from "../context.js";
 import { can } from "../may.js";
 import { MINUTE } from "../time.js";
 import type { Trip } from "../trips/model.js";
-import { hoursOf } from "./model.js";
+import { estimateOf, hoursOf, questionOf } from "./model.js";
 
 export function useHours() {
   const { client } = useApp().session;
@@ -27,11 +27,15 @@ export function useHours() {
     },
   });
   const data = allowed ? read : undefined;
+  // Some are not sent yet, so no plan knows of them.
+  const waiting = entries.some(({ what, problem }) => what.kind === "hours" && !problem);
   return {
     hours: allowed ? hoursOf(data ?? undefined, dataUpdatedAt, entries) : undefined,
-    /** Some are not sent yet, so no plan knows of them. */
-    waiting: entries.some(({ what, problem }) => what.kind === "hours" && !problem),
-    unusable: data?.unusable ?? null,
+    waiting,
+    /** Not once it was answered, or other hours were entered. */
+    question: waiting || !can(me, "hos.hours.create") ? undefined : questionOf(estimateOf(data ?? undefined)),
+    readAt: dataUpdatedAt,
+    unusable: (data?.unusable ?? null) as string | null,
     known: data !== undefined,
     error,
   };
