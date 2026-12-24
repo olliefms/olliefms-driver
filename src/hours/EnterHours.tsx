@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useMe, useTitle } from "../context.js";
-import { can } from "../may.js";
+import { can, whyNot } from "../may.js";
 import { outbox } from "../outbox.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { saySending } from "../shell/said.js";
@@ -32,7 +32,8 @@ export function EnterHours() {
   /** When the first of it was typed. The clocks on the log have run since. */
   const [started, setStarted] = useState<number>();
   useUnsaved(started !== undefined);
-  if (!can(me, "hos.hours.create")) return <Plain title="You can't enter hours" />;
+  if (!can(me, "hos.hours.create"))
+    return <Plain title={whyNot(me, "hos.hours.create", "You can't enter hours")} />;
   const begin = () => setStarted((was) => was ?? Date.now());
   const wrong = (field: string, words: string) => {
     setProblem({ field, words });

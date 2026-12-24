@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
-import { can } from "../may.js";
+import { can, whyNot } from "../may.js";
 import { outbox, type Pages } from "../outbox.js";
 import { plain } from "../problem.js";
 import { PageShots, tooMuch } from "../scan/PageShots.js";
@@ -29,6 +29,7 @@ export function ReceiptPage() {
   const waiting = useEntries().find(({ what }) => what.kind === "paper" && what.expense === id)?.what;
   const back = waiting?.kind === "paper" && !!waiting.again;
   useTitle("Receipt");
+  if (!can(me, "expenses.get")) return <Plain title={whyNot(me, "expenses.get", "You can't open this")} />;
   if (!data) return error ? <Plain title="Can't open this receipt">{<p>{error.message}</p>}</Plain> : null;
   const { says, tone } = verdict(data);
   return (

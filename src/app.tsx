@@ -1,5 +1,6 @@
 import { OllieApiError, OllieAuthError } from "@olliefms/sdk";
 import {
+  MutationCache,
   QueryCache,
   QueryClient,
   QueryClientProvider,
@@ -203,6 +204,13 @@ export function App(props: {
         },
       },
       queryCache: new QueryCache({ onError: tell }),
+      // Switched off since this phone last asked what is on.
+      mutationCache: new MutationCache({
+        onError: (e) => {
+          if (e instanceof OllieApiError && e.code === "feature-off")
+            void made.invalidateQueries({ queryKey: ["me"] });
+        },
+      }),
     });
     bringBack(made, kept);
     return made;

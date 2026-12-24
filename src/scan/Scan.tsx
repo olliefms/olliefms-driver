@@ -88,8 +88,9 @@ function Form({ pages, busy, sent }: { pages: Pages; busy: boolean; sent: (id: s
   // A paper that isn't a receipt has to be about a stop.
   const kinds = KINDS.filter(([value]) => (isReceipt(value) ? money : all.length > 0));
   const suggested = likelyKind(guess);
+  // What was chosen may be gone from the list since: the company can switch receipts off meanwhile.
   const kind =
-    chosenKind ?? (kinds.some(([value]) => value === suggested) ? suggested : (kinds[0]?.[0] ?? "photo"));
+    [chosenKind, suggested].find((one) => kinds.some(([value]) => value === one)) ?? kinds[0]?.[0] ?? "photo";
   const receipt = isReceipt(kind);
   const place = hasStop(kind)
     ? (all.find(({ stop }) => stop.id === chosenStop) ?? (named ? guess : placeFor(kind, guess, all)))

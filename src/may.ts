@@ -47,3 +47,9 @@ export const can = (me: Holder, ...calls: OperationId[]): boolean =>
     const feature = featureOf.get(call);
     return !feature || hasFeature(me, feature);
   });
+
+/** Why something can't be opened: the company's choice, or what this driver may do. */
+export function whyNot(me: Holder, call: OperationId, otherwise: string): string {
+  const feature = featureOf.get(call);
+  return feature && !hasFeature(me, feature) ? "Your company has switched this off" : otherwise;
+}

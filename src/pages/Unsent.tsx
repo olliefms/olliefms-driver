@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useClosed } from "../closed.js";
@@ -84,13 +85,15 @@ function Waiting({ entry, online, closed }: { entry: Entry; online: boolean; clo
   const { client } = useApp().session;
   const me = useMe();
   const go = useNavigate();
+  const queries = useQueryClient();
   const [stopped, setStopped] = useState<string>();
   const [busy, setBusy] = useState(false);
   const { id, what, problem } = entry;
   const paper = what.kind === "paper";
   const giveUp = async () => {
     setBusy(true);
-    setStopped(await withdraw(client, entry));
+    setStopped(await withdraw(client, entry, true));
+    void queries.invalidateQueries({ queryKey: ["me"] });
     setBusy(false);
   };
   /** Its photos go back to where they were taken, and the form is filled in as it was. */
@@ -105,6 +108,7 @@ function Waiting({ entry, online, closed }: { entry: Entry; online: boolean; clo
       if (!why) return go("/scan", { state: { entry } });
       await setDraft(me.id, () => []);
       setStopped(why);
+      void queries.invalidateQueries({ queryKey: ["me"] });
     }
     setBusy(false);
   };

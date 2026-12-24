@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useApp, useEntries, useMe, useNow } from "../context.js";
-import { can } from "../may.js";
+import { can, hasFeature } from "../may.js";
 import { plain } from "../problem.js";
 import { say } from "../shell/said.js";
 import { ago } from "../time.js";
@@ -119,7 +119,7 @@ export function Tips({ trip, stop }: { trip: Trip; stop: Stop }) {
   const tips = useTips(trip)?.find(({ stopIds }) => stopIds.includes(stop.id))?.tips ?? [];
   const waiting = useEntries().filter((entry) => entry.stop === stop.id && entry.what.kind === "tip");
   const may = can(me, "trips.leaveTip") && mayTell(trip, stop, now);
-  if (!may && !tips.length && !waiting.length) return null;
+  if (!hasFeature(me, "driver_tips") || (!may && !tips.length && !waiting.length)) return null;
   return (
     <section className="card list" aria-labelledby="tips">
       <h2 id="tips" ref={heading} tabIndex={-1}>

@@ -32,7 +32,8 @@ export function TruckPage() {
   /** The button pressed goes, so the keyboard goes on from the top. */
   const gone = () => heading.current?.focus({ preventScroll: true });
   if (!all) return <NoTruck error={error} />;
-  const { truck, trailers, defects = [], due = [] } = all;
+  const { truck, trailers, defects = [] } = all;
+  const due = hasFeature(me, "maintenance") ? (all.due ?? []) : [];
   if (!truck)
     return (
       <Plain title="You're not in a truck">

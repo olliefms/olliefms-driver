@@ -215,6 +215,10 @@ test("what the company switches off is not offered, and an entry for it holds up
   await page.getByRole("link", { name: "1 not accepted" }).click();
   await expect(page.getByText("Your company has switched this off.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Pay" })).toHaveCount(0);
+  for (const at of ["/pay", "/hours", "/truck/defect", "/truck/inspect"]) {
+    await page.goto(at);
+    await expect(page.getByRole("heading", { name: "Your company has switched this off" })).toBeVisible();
+  }
   await page.goto("/truck");
   await expect(page.getByRole("link", { name: /Permit book/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Inspections" })).toHaveCount(0);

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useMe, useTitle } from "../context.js";
-import { can } from "../may.js";
+import { can, whyNot } from "../may.js";
 import type { TipAnswer, TipTopic } from "../outbox.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { useUnsaved } from "../ui/unsaved.js";
@@ -24,7 +24,7 @@ export function TipForm() {
   const stop = trip?.stops?.find((one) => one.id === stopId);
   if (!trip) return error ? <Plain title="Can't open this stop">{<p>{error.message}</p>}</Plain> : null;
   if (!stop || !can(me, "trips.leaveTip") || !mayTell(trip, stop))
-    return <Plain title="Tips can't be added to this stop" />;
+    return <Plain title={whyNot(me, "trips.leaveTip", "Tips can't be added to this stop")} />;
   const answers = topic && ANSWERS[topic];
   const at = `/trips/${trip.id}/stops/${stop.id}`;
   return (

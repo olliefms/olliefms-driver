@@ -88,14 +88,17 @@ export function More() {
 
 function SignOut() {
   const { session } = useApp();
-  const me = useMe().id;
+  const holder = useMe();
+  const me = holder.id;
   const draft = useDraft(me);
   useEffect(() => {
     void readDraft(me);
   }, [me]);
   // Photos taken and not sent are one more, and so is an inspection begun.
   const entries = useEntries();
-  const waiting = entries.length + (draft?.length ? 1 : 0) + (keptInspection(me, entries) ? 1 : 0);
+  // Not one that can't be signed any more: there is nothing to go back for.
+  const begun = can(holder, "me.submitInspection") && keptInspection(me, entries);
+  const waiting = entries.length + (draft?.length ? 1 : 0) + (begun ? 1 : 0);
   const [asks, setAsks] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unreached, setUnreached] = useState(false);
