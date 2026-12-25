@@ -5,7 +5,7 @@ import { can, whyNot } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { money } from "../ui/money.js";
 import { Pdf } from "../ui/Pdf.js";
-import { dated, grouped, period, type Settlement } from "./model.js";
+import { dated, grouped, period, type Settlement, taxFree } from "./model.js";
 
 const METHOD = { ach: "ACH", check: "check", cash: "cash", card: "card", other: "other" };
 
@@ -65,6 +65,7 @@ export function Statement() {
 function Totals({ data }: { data: Settlement }) {
   const rows: [string, number][] = [
     ["Earnings", data.earnings],
+    ...(taxFree(data) ? [["Of that, tax-free per diem", taxFree(data)] as [string, number]] : []),
     ...(data.deductions ? [["Deductions", -Math.abs(data.deductions)] as [string, number]] : []),
     ["Net pay", data.netPay],
     ...(data.carriedOut ? [["Carried to the next statement", data.carriedOut] as [string, number]] : []),

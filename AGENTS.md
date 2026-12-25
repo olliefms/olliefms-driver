@@ -18,7 +18,8 @@ https://claude.ai/artifact/KqCgaNaJfDzvChaQbfXgz9 (DA1 on).
 - `src/trips/`: the trip and its stops. `model.ts` turns a trip into words. `withEntries` lays what waits to be
   sent over what was read. `news.ts` puts the changes that the server lists for the driver into words.
 - `src/scan/`: photos of papers: taking them, making them smaller, guessing what they are, and a stop's papers.
-- `src/pay/`: statements, and receipts with what became of them.
+- `src/pay/`: statements, days away from home (`away.ts` also describes their two calls to the SDK, which is from before them), and
+  receipts with what became of them.
 - `src/notices/`: alerts: the list, and Web Push. `public/push.js` is the service worker's part of it.
 - `src/shell/`: the frame, and the line that says what was just done.
 - `src/hours/`: what is left on the driver's log, typed in by them, and the server's plan for the trip. For planning, never a log.
