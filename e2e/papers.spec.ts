@@ -205,7 +205,7 @@ test("per diem stands on its own in a statement, and the year's days away come a
     .getByRole("link", { name: /\$400\.00/ })
     .click();
   const perDiem = page.getByRole("region", { name: "Per diem" });
-  await expect(perDiem.getByText("$360.00")).toBeVisible();
+  await expect(perDiem.getByText("$360.00", { exact: true })).toBeVisible();
   await expect(perDiem.getByText("Per diem over the IRS limit of $360.00, taxable")).toBeVisible();
   await expect(page.getByRole("region", { name: "Totals" })).toContainText(
     "Of that, tax-free per diem$360.00",
