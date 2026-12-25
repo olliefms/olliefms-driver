@@ -4,8 +4,8 @@ import { can, whyNot } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { days as daysOf } from "../time.js";
 import { Pdf } from "../ui/Pdf.js";
-import { type AwayDay, awayPdf, byMonth, tally, useAway, yearOf } from "./away.js";
-import { dated } from "./model.js";
+import { type AwayDay, awayPdf, byMonth, tally, uncounted, useAway, yearOf } from "./away.js";
+import { dated, inYear } from "./model.js";
 
 const COUNTS = { leaving: "Left home", full: "Full day", returning: "Came home" };
 
@@ -27,7 +27,9 @@ export function Away() {
   if (!shown) return <Plain title="No days away yet" />;
   const { year, days } = shown;
   const { away, full, partial, review } = tally(days);
-  const first = days.findLast(({ counts }) => counts);
+  const gaps = uncounted(shown);
+  // A server that can't say what it counted: the first day it found at least hints at it.
+  const first = shown.counted ? undefined : days.findLast(({ counts }) => counts);
   return (
     <>
       <Back to="/pay" />
@@ -35,13 +37,21 @@ export function Away() {
         <h1>Days away</h1>
         <p className="dim">
           {[
-            // Counting begins with per diem at the company, not with the driver's first day out.
             `${daysOf(away)} in ${year}${first ? `, the first on ${dated(first.day)}` : ""}`,
             ...(full ? [`${full} full`] : []),
             ...(partial ? [`${partial} leaving or coming home`] : []),
           ].join(", ")}
           {review > 0 && `. ${review} of them in review`}
         </p>
+        {gaps.length > 0 && (
+          <p className="dim">
+            {/* Not that they don't count: the office may have added days there by hand. */}
+            Days may be missing:{" "}
+            {gaps
+              .map(({ from, to }) => (from === to ? inYear(from) : `${inYear(from)} to ${inYear(to)}`))
+              .join(", ")}
+          </p>
+        )}
       </div>
       {data.length > 1 && (
         <fieldset className="chips two" aria-label="Year">

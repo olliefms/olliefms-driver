@@ -1,6 +1,6 @@
 import { createClient } from "@olliefms/sdk";
 import { expect, it } from "vitest";
-import { type AwayDay, awayPdf, byMonth, readAway, tally, yearOf } from "../src/pay/away.js";
+import { type AwayDay, awayPdf, byMonth, readAway, tally, uncounted, yearOf } from "../src/pay/away.js";
 import { grouped, type Settlement, taxFree } from "../src/pay/model.js";
 
 const day = (day: string, more: Partial<AwayDay> = {}): AwayDay => ({
@@ -33,7 +33,8 @@ it("asks for a year's days as the driver, newest first", async () => {
     day("2026-12-03", { needsReview: true }),
   ];
   const { client, asked } = serving(() => Response.json({ items }));
-  const days = await readAway(client, "d1", 2026);
+  const { days, counted } = await readAway(client, "d1", 2026);
+  expect(counted).toBeUndefined();
   expect(asked[0]?.url).toBe(
     "https://fleet.example.com/v1/drivers/d1/days-away?from=2026-01-01&to=2026-12-31",
   );
@@ -48,8 +49,36 @@ it("asks for a year's days as the driver, newest first", async () => {
 
 it("has none from a server without them, and passes on any other fault", async () => {
   const answer = (status: number) => serving(() => Response.json({ status, title: "No" }, { status }));
-  expect(await readAway(answer(404).client, "d1", 2026)).toEqual([]);
+  expect(await readAway(answer(404).client, "d1", 2026)).toEqual({ year: 2026, days: [] });
   await expect(readAway(answer(403).client, "d1", 2026)).rejects.toThrow();
+});
+
+it("passes on which dates were counted", async () => {
+  const counted = [{ from: "2026-11-03", to: "2026-12-24" }];
+  const { client } = serving(() => Response.json({ items: [day("2026-12-03")], counted }));
+  expect((await readAway(client, "d1", 2026)).counted).toEqual(counted);
+});
+
+it("names the dates that weren't counted, as the server's PDF does", () => {
+  const now = Date.parse("2026-12-25T12:00:00Z");
+  const of = (year: number, counted?: { from: string; to: string }[]) =>
+    uncounted({ year, days: [], counted }, now).map(({ from, to }) => `${from} ${to}`);
+  expect(of(2026)).toEqual([]);
+  expect(of(2026, [{ from: "2026-01-01", to: "2026-12-24" }])).toEqual([]);
+  // The last two days may still come, and nothing after today is missing.
+  expect(of(2026, [{ from: "2026-11-03", to: "2026-12-22" }])).toEqual([
+    "2026-01-01 2026-11-02",
+    "2026-12-23 2026-12-23",
+  ]);
+  expect(
+    of(2025, [
+      { from: "2025-02-01", to: "2025-02-28" },
+      { from: "2025-03-02", to: "2025-12-30" },
+    ]),
+  ).toEqual(["2025-01-01 2025-01-31", "2025-03-01 2025-03-01", "2025-12-31 2025-12-31"]);
+  expect(of(2025, [])).toEqual(["2025-01-01 2025-12-31"]);
+  // Just after New Year, nothing of the new one is missing yet.
+  expect(uncounted({ year: 2027, days: [], counted: [] }, Date.parse("2027-01-01T12:00:00Z"))).toEqual([]);
 });
 
 it("begins with a year that has a day away", () => {

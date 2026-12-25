@@ -229,7 +229,9 @@ test("per diem stands on its own in a statement, and the year's days away come a
       { ...away, day: `${of}-03-04`, counts: "returning" },
       { ...away, day: `${of}-04-01`, counts: null, correction: { reason: "Was home that night" } },
     ];
-    return route.fulfill({ headers, json: { items } });
+    // Last year's, as a server answers that can tell what it counted.
+    const counted = of === String(year) ? undefined : [{ from: `${of}-02-10`, to: `${of}-12-31` }];
+    return route.fulfill({ headers, json: { items, counted } });
   });
   await page.route(/days-away\?from=/, (route) => route.abort(), { times: 2 });
   await page.goto("/pay");
@@ -245,11 +247,9 @@ test("per diem stands on its own in a statement, and the year's days away come a
   await expect(page.getByRole("region", { name: "April" })).toContainText("Office: Was home that night");
   await page.getByRole("radio", { name: String(year - 1) }).check();
   await expect(
-    page.getByText(
-      `3 days in ${year - 1}, the first on Mar 2, ${year - 1}, 1 full, 2 leaving or coming home`,
-      { exact: true },
-    ),
+    page.getByText(`3 days in ${year - 1}, 1 full, 2 leaving or coming home`, { exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("Days may be missing: Jan 1 to Feb 9")).toBeVisible();
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "PDF" }).click();
   expect((await saved).suggestedFilename()).toBe(`Days-away-${year - 1}.pdf`);

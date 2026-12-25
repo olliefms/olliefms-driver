@@ -8,7 +8,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useApp, useMe } from "../context.js";
 import { can } from "../may.js";
-import { dayOf } from "../time.js";
+import { addDays, dayOf } from "../time.js";
 
 // The days a driver was away from home, as the server counts them for per diem and for taxes.
 
@@ -21,6 +21,17 @@ export interface AwayDay {
   /** The town near where the day ended. */
   place: string | null;
   correction: { reason: string } | null;
+}
+
+export interface Dates {
+  from: string;
+  to: string;
+}
+export interface AwayYear {
+  year: number;
+  days: AwayDay[];
+  /** The dates that were counted at all, oldest first. Unknown from a server before it could say. */
+  counted?: Dates[];
 }
 
 // The SDK in vendor/ is from before these calls. Described to it here, they go out like any other: signed,
@@ -48,9 +59,9 @@ export const awayPdf = (client: OllieClient, driver: string, year: number) =>
 const QUICK: RequestOptions = { timeoutMs: 8_000, retry: false };
 
 /** A year's days, newest first. None from a server that doesn't count them yet. */
-export async function readAway(client: OllieClient, driver: string, year: number): Promise<AwayDay[]> {
+export async function readAway(client: OllieClient, driver: string, year: number): Promise<AwayYear> {
   try {
-    const { items } = await call<{ items: AwayDay[] }>(
+    const { items, counted } = await call<{ items: AwayDay[]; counted?: Dates[] }>(
       client,
       "drivers.daysAway.list",
       driver,
@@ -61,9 +72,10 @@ export async function readAway(client: OllieClient, driver: string, year: number
       QUICK,
     );
     // One that was taken for a day away and isn't says something only where the office decided it.
-    return items.filter((one) => one.counts || one.needsReview || one.correction).reverse();
+    const days = items.filter((one) => one.counts || one.needsReview || one.correction).reverse();
+    return { year, days, counted };
   } catch (e) {
-    if (e instanceof OllieApiError && e.status === 404) return [];
+    if (e instanceof OllieApiError && e.status === 404) return { year, days: [] };
     throw e;
   }
 }
@@ -82,9 +94,28 @@ export function useAway() {
     queryFn: async () => {
       const years = [thisYear, thisYear - 1];
       const found = await Promise.all(years.map((year) => readAway(client, driver as string, year)));
-      return years.map((year, i) => ({ year, days: found[i] ?? [] })).filter(({ days }) => days.length);
+      return found.filter(({ days }) => days.length);
     },
   });
+}
+
+/**
+ * The dates of the year that weren't counted: no day away there says nothing. Like the server's PDF, it leaves
+ * out the last two days, which may still be on their way.
+ */
+export function uncounted({ year, counted }: AwayYear, now = Date.now()): Dates[] {
+  if (!counted) return [];
+  const over = addDays(dayOf(now, "UTC"), -2);
+  const end = over < `${year}-12-31` ? over : `${year}-12-31`;
+  const gaps: Dates[] = [];
+  let from = `${year}-01-01`;
+  for (const one of counted) {
+    if (one.from > from && from <= end) gaps.push({ from, to: addDays(one.from, -1) });
+    const next = addDays(one.to, 1);
+    if (next > from) from = next;
+  }
+  if (from <= end) gaps.push({ from, to: end });
+  return gaps;
 }
 
 /** The year to begin with: the first with a day away, over one where the office only took some off. */
