@@ -290,7 +290,9 @@ Send drivers the app's address. It takes them through three steps:
 - **Per diem and days away.** With a server that pays
   [per diem](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/per-diem.md) (`970dbe4` or later),
   a statement shows per diem on its own, with what of it is tax-free. Once a driver has days away, Pay lists them for
-  this year and last, with the year's PDF for their taxes. Drivers can't change them: only the office can.
+  this year and last, with the year's PDF, which an owner-operator can use for their taxes. The server counts days
+  only while someone at the company is paid per diem, so the first year is not a whole one. Drivers can't change
+  days: only the office can.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.
 
 | What you see                                                      | Likely cause                                                                                                                 |

@@ -1,6 +1,6 @@
 import { createClient } from "@olliefms/sdk";
 import { expect, it } from "vitest";
-import { type AwayDay, awayPdf, byMonth, readAway, tally } from "../src/pay/away.js";
+import { type AwayDay, awayPdf, byMonth, readAway, tally, yearOf } from "../src/pay/away.js";
 import { grouped, type Settlement, taxFree } from "../src/pay/model.js";
 
 const day = (day: string, more: Partial<AwayDay> = {}): AwayDay => ({
@@ -50,6 +50,17 @@ it("has none from a server without them, and passes on any other fault", async (
   const answer = (status: number) => serving(() => Response.json({ status, title: "No" }, { status }));
   expect(await readAway(answer(404).client, "d1", 2026)).toEqual([]);
   await expect(readAway(answer(403).client, "d1", 2026)).rejects.toThrow();
+});
+
+it("begins with a year that has a day away", () => {
+  const taken = {
+    year: 2027,
+    days: [day("2027-01-02", { counts: null, correction: { reason: "Was home" } })],
+  };
+  const last = { year: 2026, days: [day("2026-12-03")] };
+  expect(yearOf([taken, last])).toBe(last);
+  expect(yearOf([taken])).toBe(taken);
+  expect(yearOf([])).toBeUndefined();
 });
 
 it("reads the year's PDF", async () => {

@@ -1,4 +1,10 @@
-import { OllieApiError, type OllieClient, OPERATIONS, type OperationId } from "@olliefms/sdk";
+import {
+  OllieApiError,
+  type OllieClient,
+  OPERATIONS,
+  type OperationId,
+  type RequestOptions,
+} from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useApp, useMe } from "../context.js";
 import { can } from "../may.js";
@@ -26,19 +32,34 @@ const ADDED = {
 };
 for (const [id, one] of Object.entries(ADDED))
   if (!(id in OPERATIONS)) Object.assign(OPERATIONS, { [id]: one });
-const call = <T>(client: OllieClient, id: keyof typeof ADDED, driver: string, query: object) =>
-  client.transport.call(id as OperationId, { path: { id: driver }, query } as never) as Promise<T>;
+const call = <T>(
+  client: OllieClient,
+  id: keyof typeof ADDED,
+  driver: string,
+  query: object,
+  options?: RequestOptions,
+) =>
+  client.transport.call(id as OperationId, { path: { id: driver }, query } as never, options) as Promise<T>;
 
 export const awayPdf = (client: OllieClient, driver: string, year: number) =>
   call<{ blob(): Promise<Blob> }>(client, "drivers.daysAway.pdf", driver, { year });
 
+// Pay waits for these before it shows the statements, so that nothing moves under the thumb.
+const QUICK: RequestOptions = { timeoutMs: 8_000, retry: false };
+
 /** A year's days, newest first. None from a server that doesn't count them yet. */
 export async function readAway(client: OllieClient, driver: string, year: number): Promise<AwayDay[]> {
   try {
-    const { items } = await call<{ items: AwayDay[] }>(client, "drivers.daysAway.list", driver, {
-      from: `${year}-01-01`,
-      to: `${year}-12-31`,
-    });
+    const { items } = await call<{ items: AwayDay[] }>(
+      client,
+      "drivers.daysAway.list",
+      driver,
+      {
+        from: `${year}-01-01`,
+        to: `${year}-12-31`,
+      },
+      QUICK,
+    );
     // One that was taken for a day away and isn't says something only where the office decided it.
     return items.filter((one) => one.counts || one.needsReview || one.correction).reverse();
   } catch (e) {
@@ -57,6 +78,7 @@ export function useAway() {
     queryKey: ["statements", "away", driver, thisYear],
     // Those who may read the driver's statements may read these.
     enabled: !!driver && can(me, "settlements.list"),
+    retry: false,
     queryFn: async () => {
       const years = [thisYear, thisYear - 1];
       const found = await Promise.all(years.map((year) => readAway(client, driver as string, year)));
@@ -64,6 +86,10 @@ export function useAway() {
     },
   });
 }
+
+/** The year to begin with: the first with a day away, over one where the office only took some off. */
+export const yearOf = <T extends { days: AwayDay[] }>(years: T[]): T | undefined =>
+  years.find(({ days }) => tally(days).away) ?? years[0];
 
 /** As the year's PDF counts them: a day in review is among them, one that isn't a day away is not. */
 export function tally(days: AwayDay[]) {

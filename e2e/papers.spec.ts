@@ -196,9 +196,13 @@ test("per diem stands on its own in a statement, and the year's days away come a
     await route.fulfill({ response, json: { ...one, lines, perDiem: { taxFree: 360, overLimit: 40 } } });
   });
   await signIn(page, world.username);
-  await page.getByRole("link", { name: "Pay" }).click();
-  await expect(page.getByRole("region", { name: "Statements" }).getByRole("link")).toHaveCount(1);
   // Nothing of days away from a server that has none.
+  const none = page.waitForResponse(
+    (one) => one.url().includes("/days-away?") && one.request().method() === "GET",
+  );
+  await page.getByRole("link", { name: "Pay" }).click();
+  expect((await none).status()).toBe(404);
+  await expect(page.getByRole("region", { name: "Statements" }).getByRole("link")).toHaveCount(1);
   await expect(page.getByText("Days away")).toHaveCount(0);
   await page
     .getByRole("region", { name: "Statements" })
@@ -227,15 +231,24 @@ test("per diem stands on its own in a statement, and the year's days away come a
     ];
     return route.fulfill({ headers, json: { items } });
   });
+  await page.route(/days-away\?from=/, (route) => route.abort(), { times: 2 });
   await page.goto("/pay");
+  // Unread isn't none: the way there stays.
+  await page.getByRole("link", { name: "Days away", exact: true }).waitFor();
+  await page.reload();
   await page.getByRole("link", { name: `Days away 3 days in ${year}` }).click();
   await expect(
-    page.getByText(`3 days in ${year}, 1 full, 2 leaving or getting home, 1 in review`),
+    page.getByText(
+      `3 days in ${year}, the first on Mar 2, 1 full, 2 leaving or coming home. 1 of them in review`,
+    ),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "April" })).toContainText("Office: Was home that night");
   await page.getByRole("radio", { name: String(year - 1) }).check();
   await expect(
-    page.getByText(`3 days in ${year - 1}, 1 full, 2 leaving or getting home`, { exact: true }),
+    page.getByText(
+      `3 days in ${year - 1}, the first on Mar 2, ${year - 1}, 1 full, 2 leaving or coming home`,
+      { exact: true },
+    ),
   ).toBeVisible();
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "PDF" }).click();

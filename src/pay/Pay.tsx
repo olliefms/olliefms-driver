@@ -6,7 +6,7 @@ import { can, whyNot } from "../may.js";
 import { Plain } from "../shell/Shell.js";
 import { DAY, dayOf, days } from "../time.js";
 import { money } from "../ui/money.js";
-import { tally, useAway } from "./away.js";
+import { tally, useAway, yearOf } from "./away.js";
 import { categoryOf, dated, period, verdict } from "./model.js";
 
 export function Pay() {
@@ -54,17 +54,23 @@ function Statements() {
     queryKey: ["statements", "list"],
     queryFn: async () => (await client.settlements.list({ limit: 52 })).items,
   });
-  const away = useAway().data?.[0];
-  if (!data) return error ? <p className="card">{error.message}</p> : <p className="dim">Loading…</p>;
+  const { data: years, isLoading, errorUpdateCount } = useAway();
+  // Also while it is asked again.
+  const unread = !years && errorUpdateCount > 0;
+  const away = years && yearOf(years);
+  if (error && !data) return <p className="card">{error.message}</p>;
+  if (!data || (isLoading && !unread)) return <p className="dim">Loading…</p>;
   return (
     <>
-      {away && (
+      {(away || unread) && (
         <section className="card list" aria-label="Days away">
           <Link className="row" to="/pay/away">
             <b>Days away</b>
-            <span>
-              {days(tally(away.days).away)} in {away.year}
-            </span>
+            {away && (
+              <span>
+                {days(tally(away.days).away)} in {away.year}
+              </span>
+            )}
           </Link>
         </section>
       )}
