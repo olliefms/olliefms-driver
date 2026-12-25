@@ -5,7 +5,7 @@ import { Back, Plain } from "../shell/Shell.js";
 import { days as daysOf } from "../time.js";
 import { Pdf } from "../ui/Pdf.js";
 import { type AwayDay, awayPdf, byMonth, tally, uncounted, useAway, yearOf } from "./away.js";
-import { dated } from "./model.js";
+import { dated, inYear } from "./model.js";
 
 const COUNTS = { leaving: "Left home", full: "Full day", returning: "Came home" };
 
@@ -45,9 +45,10 @@ export function Away() {
         </p>
         {gaps.length > 0 && (
           <p className="dim">
-            Not counted:{" "}
+            {/* Not that they don't count: the office may have added days there by hand. */}
+            Days may be missing:{" "}
             {gaps
-              .map(({ from, to }) => (from === to ? dated(from) : `${dated(from)} to ${dated(to)}`))
+              .map(({ from, to }) => (from === to ? inYear(from) : `${inYear(from)} to ${inYear(to)}`))
               .join(", ")}
           </p>
         )}

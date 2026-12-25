@@ -53,6 +53,12 @@ it("has none from a server without them, and passes on any other fault", async (
   await expect(readAway(answer(403).client, "d1", 2026)).rejects.toThrow();
 });
 
+it("passes on which dates were counted", async () => {
+  const counted = [{ from: "2026-11-03", to: "2026-12-24" }];
+  const { client } = serving(() => Response.json({ items: [day("2026-12-03")], counted }));
+  expect((await readAway(client, "d1", 2026)).counted).toEqual(counted);
+});
+
 it("names the dates that weren't counted, as the server's PDF does", () => {
   const now = Date.parse("2026-12-25T12:00:00Z");
   const of = (year: number, counted?: { from: string; to: string }[]) =>
@@ -71,6 +77,8 @@ it("names the dates that weren't counted, as the server's PDF does", () => {
     ]),
   ).toEqual(["2025-01-01 2025-01-31", "2025-03-01 2025-03-01", "2025-12-31 2025-12-31"]);
   expect(of(2025, [])).toEqual(["2025-01-01 2025-12-31"]);
+  // Just after New Year, nothing of the new one is missing yet.
+  expect(uncounted({ year: 2027, days: [], counted: [] }, Date.parse("2027-01-01T12:00:00Z"))).toEqual([]);
 });
 
 it("begins with a year that has a day away", () => {

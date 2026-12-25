@@ -69,5 +69,7 @@ const dayYear = new Intl.DateTimeFormat("en-US", {
 /** "Dec 17", of a plain date, with the year unless it is this one. */
 export const dated = (on: string, now = new Date()): string =>
   (on.startsWith(`${now.getFullYear()}-`) ? day : dayYear).format(new Date(`${on.slice(0, 10)}T00:00:00Z`));
+/** "Dec 17", where the year stands beside it. */
+export const inYear = (on: string): string => day.format(new Date(`${on}T00:00:00Z`));
 export const period = ({ periodStart, periodEnd }: Settlement): string =>
   `${dated(periodStart)} to ${dated(periodEnd)}`;

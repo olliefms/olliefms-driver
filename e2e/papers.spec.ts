@@ -249,7 +249,7 @@ test("per diem stands on its own in a statement, and the year's days away come a
   await expect(
     page.getByText(`3 days in ${year - 1}, 1 full, 2 leaving or coming home`, { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(`Not counted: Jan 1, ${year - 1} to Feb 9, ${year - 1}`)).toBeVisible();
+  await expect(page.getByText("Days may be missing: Jan 1 to Feb 9")).toBeVisible();
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "PDF" }).click();
   expect((await saved).suggestedFilename()).toBe(`Days-away-${year - 1}.pdf`);
