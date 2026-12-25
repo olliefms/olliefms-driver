@@ -4,8 +4,9 @@ import { Link, useSearchParams } from "react-router";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
 import { can, whyNot } from "../may.js";
 import { Plain } from "../shell/Shell.js";
-import { DAY, dayOf } from "../time.js";
+import { DAY, dayOf, days } from "../time.js";
 import { money } from "../ui/money.js";
+import { tally, useAway } from "./away.js";
 import { categoryOf, dated, period, verdict } from "./model.js";
 
 export function Pay() {
@@ -53,22 +54,35 @@ function Statements() {
     queryKey: ["statements", "list"],
     queryFn: async () => (await client.settlements.list({ limit: 52 })).items,
   });
+  const away = useAway().data?.[0];
   if (!data) return error ? <p className="card">{error.message}</p> : <p className="dim">Loading…</p>;
   return (
-    <section className="card list" aria-label="Statements">
-      {data.length === 0 && <p>None yet. You'll get an alert when one is approved.</p>}
-      {data.map((one) => (
-        <Link key={one.id} className="row" to={`/pay/statements/${one.id}`}>
-          <span>
-            <b>{period(one)}</b>
-            <small>
-              {one.payment ? `Paid ${dated(one.payment.paidOn)}` : `Pay day ${dated(one.payDate)}`}
-            </small>
-          </span>
-          <span>{money(one.netPay)}</span>
-        </Link>
-      ))}
-    </section>
+    <>
+      {away && (
+        <section className="card list" aria-label="Days away">
+          <Link className="row" to="/pay/away">
+            <b>Days away</b>
+            <span>
+              {days(tally(away.days).away)} in {away.year}
+            </span>
+          </Link>
+        </section>
+      )}
+      <section className="card list" aria-label="Statements">
+        {data.length === 0 && <p>None yet. You'll get an alert when one is approved.</p>}
+        {data.map((one) => (
+          <Link key={one.id} className="row" to={`/pay/statements/${one.id}`}>
+            <span>
+              <b>{period(one)}</b>
+              <small>
+                {one.payment ? `Paid ${dated(one.payment.paidOn)}` : `Pay day ${dated(one.payDate)}`}
+              </small>
+            </span>
+            <span>{money(one.netPay)}</span>
+          </Link>
+        ))}
+      </section>
+    </>
   );
 }
 

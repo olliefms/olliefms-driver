@@ -38,16 +38,26 @@ export function verdict(one: Expense): { says: string; tone: Tone } {
     : { says: "Approved", tone: "good" };
 }
 
-const GROUPS: [string, Settlement["lines"][number]["kind"][]][] = [
+// The kinds as plain text: a newer server has some that the SDK doesn't know yet.
+const GROUPS: [string, string[]][] = [
   ["Trips", ["trip_pay"]],
+  ["Per diem", ["per_diem", "per_diem_excess"]],
   ["Paid back", ["reimbursement"]],
   ["Adjustments", ["adjustment"]],
   ["Deductions", ["expense_deduction", "deduction", "carried_balance"]],
 ];
-export const grouped = (lines: Settlement["lines"]) =>
-  GROUPS.map(([name, kinds]) => ({ name, lines: lines.filter(({ kind }) => kinds.includes(kind)) })).filter(
-    (group) => group.lines.length,
-  );
+/** Every line is in one of them, or the lines wouldn't add up to the total. */
+export function grouped(lines: Settlement["lines"]) {
+  const known = GROUPS.flatMap(([, kinds]) => kinds);
+  return [
+    ...GROUPS.map(([name, kinds]) => ({ name, lines: lines.filter(({ kind }) => kinds.includes(kind)) })),
+    { name: "Other", lines: lines.filter(({ kind }) => !known.includes(kind)) },
+  ].filter((group) => group.lines.length);
+}
+
+/** What of the earnings is per diem that isn't taxed. A server from before per diem doesn't say. */
+export const taxFree = (one: Settlement): number =>
+  (one as { perDiem?: { taxFree: number } | null }).perDiem?.taxFree ?? 0;
 
 const day = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
 const dayYear = new Intl.DateTimeFormat("en-US", {

@@ -287,6 +287,10 @@ Send drivers the app's address. It takes them through three steps:
   no such change.
 - **Pay.** Alerts about pay and receipts say the amount, also on the lock screen.
   The app keeps nothing about pay on the phone, except receipts that aren't sent yet.
+- **Per diem and days away.** With a server that pays
+  [per diem](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/per-diem.md) (`970dbe4` or later),
+  a statement shows per diem on its own, with what of it is tax-free. Once a driver has days away, Pay lists them for
+  this year and last, with the year's PDF for their taxes. Drivers can't change them: only the office can.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.
 
 | What you see                                                      | Likely cause                                                                                                                 |

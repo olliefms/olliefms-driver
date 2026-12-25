@@ -1,0 +1,76 @@
+import { createClient } from "@olliefms/sdk";
+import { expect, it } from "vitest";
+import { type AwayDay, awayPdf, byMonth, readAway, tally } from "../src/pay/away.js";
+import { grouped, type Settlement, taxFree } from "../src/pay/model.js";
+
+const day = (day: string, more: Partial<AwayDay> = {}): AwayDay => ({
+  day,
+  counts: "full",
+  needsReview: false,
+  place: null,
+  correction: null,
+  ...more,
+});
+
+const serving = (answer: () => Response) => {
+  const asked: Request[] = [];
+  const client = createClient({
+    baseUrl: "https://fleet.example.com",
+    auth: "token",
+    fetch: async (input, init) => {
+      asked.push(new Request(input, init));
+      return answer();
+    },
+  });
+  return { client, asked };
+};
+
+it("asks for a year's days as the driver, newest first", async () => {
+  const items = [
+    day("2026-11-30", { counts: "leaving" }),
+    day("2026-12-01", { counts: null }),
+    day("2026-12-02", { counts: null, correction: { reason: "Was home" } }),
+    day("2026-12-03", { needsReview: true }),
+  ];
+  const { client, asked } = serving(() => Response.json({ items }));
+  const days = await readAway(client, "d1", 2026);
+  expect(asked[0]?.url).toBe(
+    "https://fleet.example.com/v1/drivers/d1/days-away?from=2026-01-01&to=2026-12-31",
+  );
+  expect(asked[0]?.headers.get("authorization")).toBe("Bearer token");
+  expect(days.map((one) => one.day)).toEqual(["2026-12-03", "2026-12-02", "2026-11-30"]);
+  expect(tally(days)).toEqual({ away: 2, full: 1, partial: 1, review: 1 });
+  expect(byMonth(days).map(({ name, days }) => [name, days.length])).toEqual([
+    ["December", 2],
+    ["November", 1],
+  ]);
+});
+
+it("has none from a server without them, and passes on any other fault", async () => {
+  const answer = (status: number) => serving(() => Response.json({ status, title: "No" }, { status }));
+  expect(await readAway(answer(404).client, "d1", 2026)).toEqual([]);
+  await expect(readAway(answer(403).client, "d1", 2026)).rejects.toThrow();
+});
+
+it("reads the year's PDF", async () => {
+  const { client, asked } = serving(
+    () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }),
+  );
+  expect(await (await (await awayPdf(client, "d1", 2025)).blob()).text()).toBe("%PDF");
+  expect(asked[0]?.url).toBe("https://fleet.example.com/v1/drivers/d1/days-away/pdf?year=2025");
+});
+
+it("shows every line of a statement, also of a kind it doesn't know", () => {
+  const lines = ["trip_pay", "per_diem", "per_diem_excess", "deduction", "something_new"].map((kind) => ({
+    kind,
+  })) as unknown as Settlement["lines"];
+  expect(grouped(lines).map(({ name, lines }) => [name, lines.length])).toEqual([
+    ["Trips", 1],
+    ["Per diem", 2],
+    ["Deductions", 1],
+    ["Other", 1],
+  ]);
+  expect(taxFree({} as Settlement)).toBe(0);
+  expect(taxFree({ perDiem: null } as unknown as Settlement)).toBe(0);
+  expect(taxFree({ perDiem: { taxFree: 360 } } as unknown as Settlement)).toBe(360);
+});

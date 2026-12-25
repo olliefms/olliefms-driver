@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { driverWithTrip, office, signIn } from "./people.js";
+import { SERVER } from "./setup.js";
 
 const SOON = { timeout: 15_000 };
 
@@ -160,6 +161,85 @@ test("a statement shows what was paid and for what, and comes as a PDF", async (
   );
   expect(kept).toContain("trips");
   expect(kept).not.toMatch(/Net pay|netPay|Safety bonus/);
+});
+
+test("per diem stands on its own in a statement, and the year's days away come as a PDF", async ({
+  page,
+}) => {
+  const world = await driverWithTrip();
+  await office("POST", "pay-adjustments", {
+    driverId: world.driver.id,
+    amount: 400,
+    note: "Miles",
+    kind: "bonus",
+  });
+  const draft = await office("POST", "settlements", {
+    driverId: world.driver.id,
+    periodStart: day(-6),
+    periodEnd: day(0),
+  });
+  await office("POST", `settlements/${draft.id}/approve`, {});
+  // The server these tests run against is from before per diem.
+  await page.route(`${SERVER}/v1/settlements/${draft.id}`, async (route) => {
+    const response = await route.fetch();
+    const one = await response.json();
+    const [line] = one.lines;
+    const lines = [
+      { ...line, kind: "per_diem", description: "Per diem, 2,500 miles", amount: 360 },
+      {
+        ...line,
+        kind: "per_diem_excess",
+        description: "Per diem over the IRS limit of $360.00, taxable",
+        amount: 40,
+      },
+    ];
+    await route.fulfill({ response, json: { ...one, lines, perDiem: { taxFree: 360, overLimit: 40 } } });
+  });
+  await signIn(page, world.username);
+  await page.getByRole("link", { name: "Pay" }).click();
+  await expect(page.getByRole("region", { name: "Statements" }).getByRole("link")).toHaveCount(1);
+  // Nothing of days away from a server that has none.
+  await expect(page.getByText("Days away")).toHaveCount(0);
+  await page
+    .getByRole("region", { name: "Statements" })
+    .getByRole("link", { name: /\$400\.00/ })
+    .click();
+  const perDiem = page.getByRole("region", { name: "Per diem" });
+  await expect(perDiem.getByText("$360.00")).toBeVisible();
+  await expect(perDiem.getByText("Per diem over the IRS limit of $360.00, taxable")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Totals" })).toContainText(
+    "Of that, tax-free per diem$360.00",
+  );
+
+  const year = Number(day(0).slice(0, 4));
+  const away = { needsReview: false, place: "Joliet, IL", correction: null };
+  await page.route(`${SERVER}/v1/drivers/${world.driver.id}/days-away**`, async (route) => {
+    const url = new URL(route.request().url());
+    const headers = { "access-control-allow-origin": "*" };
+    if (url.pathname.endsWith("/pdf"))
+      return route.fulfill({ headers, contentType: "application/pdf", body: `%PDF ${url.search}` });
+    const of = url.searchParams.get("from")?.slice(0, 4);
+    const items = [
+      { ...away, day: `${of}-03-02`, counts: "leaving" },
+      { ...away, day: `${of}-03-03`, counts: "full", needsReview: of === String(year) },
+      { ...away, day: `${of}-03-04`, counts: "returning" },
+      { ...away, day: `${of}-04-01`, counts: null, correction: { reason: "Was home that night" } },
+    ];
+    return route.fulfill({ headers, json: { items } });
+  });
+  await page.goto("/pay");
+  await page.getByRole("link", { name: `Days away 3 days in ${year}` }).click();
+  await expect(
+    page.getByText(`3 days in ${year}, 1 full, 2 leaving or getting home, 1 in review`),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "April" })).toContainText("Office: Was home that night");
+  await page.getByRole("radio", { name: String(year - 1) }).check();
+  await expect(
+    page.getByText(`3 days in ${year - 1}, 1 full, 2 leaving or getting home`, { exact: true }),
+  ).toBeVisible();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "PDF" }).click();
+  expect((await saved).suggestedFilename()).toBe(`Days-away-${year - 1}.pdf`);
 });
 
 test("a receipt whose photos are turned down can be put right, and is asked for once", async ({ page }) => {
