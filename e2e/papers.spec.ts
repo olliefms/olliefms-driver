@@ -208,11 +208,11 @@ test("per diem stands on its own in a statement, and the year's days away come a
     .getByRole("region", { name: "Statements" })
     .getByRole("link", { name: /\$400\.00/ })
     .click();
-  const perDiem = page.getByRole("region", { name: "Per diem" });
-  await expect(perDiem.getByText("$360.00", { exact: true })).toBeVisible();
-  await expect(perDiem.getByText("Per diem over the IRS limit of $360.00, taxable")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Totals" })).toContainText(
-    "Of that, tax-free per diem$360.00",
+  await expect(page.getByRole("region", { name: "Tax-free per diem" })).toContainText(
+    "Per diem, 2,500 miles$360.00",
+  );
+  await expect(page.getByRole("region", { name: "Taxable per diem" })).toContainText(
+    "Over the IRS limit$40.00",
   );
 
   // Out of a fixed total: the pay, less per diem, and per diem added back.
@@ -228,13 +228,13 @@ test("per diem stands on its own in a statement, and the year's days away come a
         amount: -1360,
         detail: { perDiemFromPay: true },
       },
-      { ...line, kind: "per_diem", description: "Per diem, 5 days away", amount: 1360 },
+      { ...line, kind: "per_diem", description: "Per diem, 17 days at $80.00", amount: 1360 },
     ];
     await route.fulfill({ response, json: { ...one, lines, perDiem: { taxFree: 1360, fromPay: 1360 } } });
   });
   await page.reload();
   await expect(page.getByRole("region", { name: "Trips" })).toContainText(
-    /T-1.*\$1,400\.00.*taken out.*−\$1,360\.00Trip pay left, taxable\$40\.00/,
+    /T-1.*\$1,400\.00Less per diem−\$1,360\.00Taxable trip pay\$40\.00/,
   );
   await expect(page.getByRole("region", { name: "Adjustments" })).toHaveCount(0);
 
