@@ -719,7 +719,9 @@ textarea {
   vertical-align: -4px;
 }
 
-/* A minus sign stays with its number. */
-.amount {
+/* A minus sign stays with its number; the words beside it give way. */
+.row > .amount:last-child:not(:first-child) {
+  flex-shrink: 0;
+  max-width: none;
   white-space: nowrap;
 }

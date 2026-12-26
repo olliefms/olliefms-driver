@@ -24,6 +24,8 @@ export function Statement() {
   if (!data) return error ? <Plain title="Can't open this statement">{<p>{error.message}</p>}</Plain> : null;
   const { payment } = data;
   const left = wagesLeft(data);
+  // Trips of drivers paid through this one stand among them, and aren't in it.
+  const hired = data.lines.some(({ kind, driverId }) => kind === "trip_pay" && driverId !== data.driverId);
   return (
     <>
       <Back to="/pay" />
@@ -57,7 +59,7 @@ export function Statement() {
           ))}
           {name === "Trips" && left !== undefined && (
             <div className="row">
-              <b>Trip pay left, taxable</b>
+              <b>{hired ? "Your own trip pay left, taxable" : "Trip pay left, taxable"}</b>
               <span className="amount">{money(left)}</span>
             </div>
           )}

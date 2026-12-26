@@ -221,22 +221,32 @@ test("per diem stands on its own in a statement, and the year's days away come a
     const one = await response.json();
     const [line] = one.lines;
     const lines = [
-      { ...line, kind: "trip_pay", description: "Trip T-1", amount: 400 },
+      { ...line, kind: "trip_pay", description: "Trip T-1", amount: 1400 },
       {
         ...line,
         description: "Trip pay taken out as per diem",
-        amount: -360,
+        amount: -1360,
         detail: { perDiemFromPay: true },
       },
-      { ...line, kind: "per_diem", description: "Per diem, 5 days away", amount: 360 },
+      { ...line, kind: "per_diem", description: "Per diem, 5 days away", amount: 1360 },
     ];
-    await route.fulfill({ response, json: { ...one, lines, perDiem: { taxFree: 360, fromPay: 360 } } });
+    await route.fulfill({ response, json: { ...one, lines, perDiem: { taxFree: 1360, fromPay: 1360 } } });
   });
   await page.reload();
   await expect(page.getByRole("region", { name: "Trips" })).toContainText(
-    /T-1.*\$400\.00.*taken out.*−\$360\.00Trip pay left, taxable\$40\.00/,
+    /T-1.*\$1,400\.00.*taken out.*−\$1,360\.00Trip pay left, taxable\$40\.00/,
   );
   await expect(page.getByRole("region", { name: "Adjustments" })).toHaveCount(0);
+
+  // Large text on a small phone: every amount stays on the screen.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px"));
+  const right = await page
+    .locator(".amount")
+    .evaluateAll((all) => Math.max(...all.map((one) => one.getBoundingClientRect().right)));
+  expect(right).toBeLessThanOrEqual(320);
+  if (size) await page.setViewportSize(size);
 
   const year = Number(day(0).slice(0, 4));
   const away = { needsReview: false, place: "Joliet, IL", correction: null };

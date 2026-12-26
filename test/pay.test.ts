@@ -132,11 +132,12 @@ it("shows per diem out of a fixed total as pay, less per diem, then per diem add
     line("per_diem", 320),
     line("adjustment", 25),
     line("minimum_pay", 40),
+    line("minimum_pay_credit", -5),
   ] as unknown as Settlement["lines"];
   expect(grouped(lines).map(({ name, lines }) => [name, ...lines.map(({ amount }) => amount)])).toEqual([
     ["Trips", 1000.1, 500.2, 90, -320],
     ["Per diem", 320],
-    ["Minimum pay", 40],
+    ["Minimum pay", 40, -5],
     ["Adjustments", 25],
   ]);
   expect(wagesLeft({ driverId: "d1", lines })).toBe(1180.3);
