@@ -18,6 +18,8 @@ export const pageOfNotice = ({ path, payload }: Pick<Notice, "path" | "payload">
 export function pageOf(path: string | null | undefined): string | undefined {
   if (path === "/me/driver") return "/license";
   if (path === "/me/permit-book") return "/truck/permits";
+  // Only the driver it is about gets one that leads there.
+  if (/^\/drivers\/[\w-]+\/bonuses$/.test(path ?? "")) return "/pay/bonuses";
   const [, kind = "", id] = /^\/(\w+)\/([\w-]+)$/.exec(path ?? "") ?? [];
   return id && Object.hasOwn(PAGES, kind) ? `${PAGES[kind]}/${id}` : undefined;
 }
@@ -25,6 +27,7 @@ export function pageOf(path: string | null | undefined): string | undefined {
 const NEEDS: [string, OperationId][] = [
   ["/pay/receipts/", "expenses.get"],
   ["/pay/statements/", "settlements.get"],
+  ["/pay/bonuses", "settlements.list"],
 ];
 
 /** The same, where this driver may open it. What it tells of stays news without. */

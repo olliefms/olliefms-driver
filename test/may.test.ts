@@ -44,6 +44,11 @@ it("links an alert only to a page that opens", () => {
   expect(linkOf(me(["expenses"]), receipt)).toBe("/pay/receipts/e1");
   expect(linkOf(me([]), receipt)).toBeUndefined();
   expect(linkOf(me([]), { path: "/trips/t1", payload: {} })).toBe("/trips/t1");
+  const bonus = { path: "/drivers/d1/bonuses", payload: {} };
+  const paid = (features: string[]) => ({ ...me(features), scopes: ["driver-settlements:read:self"] });
+  expect(linkOf(paid(["driver_pay"]), bonus)).toBe("/pay/bonuses");
+  expect(linkOf(paid([]), bonus)).toBeUndefined();
+  expect(linkOf(me(["driver_pay"]), bonus)).toBeUndefined();
 });
 
 it("lets go of a receipt that can't be deleted at the office only when told to", async () => {

@@ -296,6 +296,10 @@ Send drivers the app's address. It takes them through three steps:
   with a home place, so the first year is seldom a whole one. With a server that has
   [pull request 212](https://github.com/olliefms/olliefms-server/pull/212), the page names the dates that weren't
   counted, where days may be missing, and a company driver's PDF is a record of days without amounts. Drivers can't change days: only the office can.
+- **Bonuses.** With a server that pays [bonuses](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/bonuses.md)
+  (from [pull request 221](https://github.com/olliefms/olliefms-server/pull/221) on), Pay shows a driver where they stand on each bonus they are in, the
+  stops and trips that counted against them, what the office excused, and what it decided, with its reasons. Drivers read a
+  bonus's name, description and reasons as the office typed them. Nothing shows for a driver without a bonus, or where `driver_pay` is off.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.
 
 | What you see                                           | Likely cause                                                                                                                 |
