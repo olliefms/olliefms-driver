@@ -7,7 +7,7 @@ import { Plain } from "../shell/Shell.js";
 import { DAY, dayOf, days } from "../time.js";
 import { money } from "../ui/money.js";
 import { tally, useAway, yearOf } from "./away.js";
-import { anyOf, soFar, useBonuses } from "./bonus.js";
+import { anyOf, inShort, useBonuses } from "./bonus.js";
 import { categoryOf, dated, period, verdict } from "./model.js";
 
 export function Pay() {
@@ -60,7 +60,6 @@ function Statements() {
   // Also while it is asked again.
   const unread = !years && errorUpdateCount > 0;
   const unreadBonuses = !bonuses.data && bonuses.errorUpdateCount > 0;
-  const earned = bonuses.data && soFar(bonuses.data);
   const away = years && yearOf(years);
   if (error && !data) return <p className="card">{error.message}</p>;
   if (!data || (isLoading && !unread) || (bonuses.isLoading && !unreadBonuses))
@@ -71,7 +70,7 @@ function Statements() {
         <section className="card list" aria-label="Bonuses">
           <Link className="row" to="/pay/bonuses">
             <b>Bonuses</b>
-            {earned !== undefined && <span className="amount">{money(earned)} so far</span>}
+            {bonuses.data && <span>{inShort(bonuses.data)}</span>}
           </Link>
         </section>
       )}

@@ -1,12 +1,11 @@
 import { Link } from "react-router";
-import { useMe, useTitle } from "../context.js";
+import { useEntries, useMe, useTitle } from "../context.js";
 import { can, whyNot } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { money } from "../ui/money.js";
 import {
   anyOf,
   type Decided,
-  goalOf,
   markOf,
   marks,
   nameOf,
@@ -16,6 +15,7 @@ import {
   readingOf,
   running,
   type Score,
+  targetsOf,
   useBonuses,
 } from "./bonus.js";
 import { dated } from "./model.js";
@@ -23,7 +23,7 @@ import { dated } from "./model.js";
 export function BonusPage() {
   useTitle("Bonuses");
   const me = useMe();
-  const { data, error } = useBonuses();
+  const { data, error } = useBonuses({});
   if (!me.driverProfileId || !can(me, "settlements.list"))
     return <Plain title={whyNot(me, "settlements.list", "You can't open this")} />;
   if (!data)
@@ -33,7 +33,9 @@ export function BonusPage() {
       <p className="dim">Loading…</p>
     );
   if (!anyOf(data)) return <Plain title="No bonuses yet" />;
-  const coming = data.current.filter(({ program }) => program.period === "event");
+  const coming = data.current
+    .filter(({ program }) => program.period === "event")
+    .sort((a, b) => a.from.localeCompare(b.from));
   return (
     <>
       <Back to="/pay" />
@@ -70,7 +72,7 @@ export function BonusPage() {
 }
 
 function Progress({ one: { program, from, to, rules, result } }: { one: Running }) {
-  const { musts, extras, base, measured } = result;
+  const { base, measured } = result;
   const list = marks(result);
   const against = list.filter(({ excused }) => excused === null).length;
   const title = `${program.name}, ${periodOf({ from, to })}`;
@@ -78,12 +80,13 @@ function Progress({ one: { program, from, to, rules, result } }: { one: Running 
   return (
     <section className="card list" aria-label={title}>
       <h2>{title}</h2>
-      {program.description && <p>{program.description}</p>}
+      {program.description && <p className="says">{program.description}</p>}
       <div className="row">
         <b>So far</b>
         <span className="amount">
           {money(result.soFar)}
           {result.capped && <small>The most it pays</small>}
+          {result.noTrips && <small>No trips yet</small>}
         </span>
       </div>
       {pays && (
@@ -95,35 +98,31 @@ function Progress({ one: { program, from, to, rules, result } }: { one: Running 
           <span className="amount">{money(base?.amount ?? 0)}</span>
         </div>
       )}
-      {musts.map(({ measure, goal, met }) => (
-        <div key={`must ${measure}`} className="row">
+      {targetsOf(result).map(({ measure, hint, short, good, pays }, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a measure can be asked for twice, and none ever moves
+        <div key={i} className="row">
           <span>
             {nameOf(measure)}
-            <small>{goalOf(measure, goal)}, or no bonus</small>
+            <small>{hint}</small>
           </span>
-          <span className={met ? "good" : "warn"}>{readingOf(measure, measured)}</span>
-        </div>
-      ))}
-      {extras.map(({ measure, goal, part, next }) => (
-        <div key={`extra ${measure}`} className="row">
-          <span>
-            {nameOf(measure)}
-            <small>
-              {next
-                ? `${goalOf(measure, next.goal)}: ${rateOf(next)}`
-                : goal !== null && `${goalOf(measure, goal)} reached`}
-            </small>
-          </span>
-          <span className={goal === null ? "" : "good"}>
+          <span className={short ? "warn" : good ? "good" : ""}>
             {readingOf(measure, measured)}
-            {part && <small>+{money(part.amount)}</small>}
+            {short && <small className="warn">{short}</small>}
+            {pays !== undefined && <small>+{money(pays)}</small>}
           </span>
         </div>
       ))}
       <Missing result={result} />
       {list.length > 0 && (
         <details>
-          <summary>{against ? `Counted against you (${against})` : `Excused (${list.length})`}</summary>
+          <summary>
+            {[
+              ...(against ? [`Counted against you (${against})`] : []),
+              ...(list.length > against
+                ? [`${against ? "excused" : "Excused"} (${list.length - against})`]
+                : []),
+            ].join(", ")}
+          </summary>
           {list.map((mark, i) => {
             const { how, where } = markOf(mark);
             return (
@@ -150,8 +149,14 @@ function Progress({ one: { program, from, to, rules, result } }: { one: Running 
 
 /** The one thing missing that a driver can send. */
 function Missing({ result }: { result: Score }) {
+  const entries = useEntries();
+  // One that waits to be sent isn't asked for again.
+  const scanned = (stop: string) =>
+    entries.some(
+      (one) => one.stop === stop && one.what.kind === "paper" && ["pod", "bol"].includes(one.what.type),
+    );
   return result.waiting
-    .filter((one) => one.for === "paperwork" && one.tripId && one.stopId)
+    .filter((one) => one.for === "paperwork" && one.tripId && one.stopId && !scanned(one.stopId))
     .map(({ tripId, tripNumber, stopId }) => (
       <Link key={stopId} className="row" to={`/trips/${tripId}/stops/${stopId}`}>
         <b className="warn">POD needed</b>
@@ -172,10 +177,14 @@ function Line({ one: { program, from, to, result } }: { one: Running }) {
             {[periodOf({ from, to }), event?.on === "referral" && event.about].filter(Boolean).join(", ")}
           </small>
         </span>
-        <span className="amount">
-          {money(result.amount ?? result.soFar)}
-          {result.amount === null && <small>So far</small>}
-        </span>
+        {result.amount === null && !result.soFar ? (
+          <span>Pending</span>
+        ) : (
+          <span className="amount">
+            {money(result.amount ?? result.soFar)}
+            {result.amount === null && <small>So far</small>}
+          </span>
+        )}
       </div>
       <Missing result={result} />
     </>

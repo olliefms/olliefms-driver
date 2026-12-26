@@ -4,13 +4,14 @@ import {
   anyOf,
   type Bonuses,
   goalOf,
+  inShort,
   markOf,
   nameOf,
   periodOf,
   rateOf,
   readBonuses,
   readingOf,
-  soFar,
+  targetsOf,
 } from "../src/pay/bonus.js";
 
 const none: Bonuses = { current: [], waiting: [], decided: [] };
@@ -35,13 +36,52 @@ it("reads the driver's own, and none from a server without bonuses", async () =>
   await expect(readBonuses(answering({ status: 403, title: "No" }, 403).client, "d1")).rejects.toThrow();
 });
 
-it("adds up what is going on, and not what only has a day to come", () => {
+it("says in one line what is going on and what waits for the office", () => {
   const one = (period: string, soFar: number) => ({ program: { period }, result: { soFar } });
-  const all = { ...none, current: [one("quarter", 74.4), one("month", 18.7), one("event", 150)] };
-  expect(soFar(all as unknown as Bonuses)).toBe(93.1);
-  expect(soFar({ ...none, current: [one("event", 150)] } as unknown as Bonuses)).toBeUndefined();
+  const said = (current: object[], waiting: object[] = []) =>
+    inShort({ ...none, current, waiting } as unknown as Bonuses);
+  // What only has a day to come isn't earned yet.
+  expect(said([one("quarter", 74.4), one("month", 18.7), one("event", 150)])).toBe("$93.10 so far");
+  expect(said([one("event", 150)])).toBe("");
+  expect(said([one("quarter", 0)])).toBe("$0.00 so far");
+  expect(said([one("quarter", 0)], [one("quarter", 500)])).toBe("$500.00 in review");
+  expect(said([one("quarter", 93)], [one("quarter", 500)])).toBe("$93.00 so far, $500.00 in review");
   expect(anyOf(none)).toBe(false);
-  expect(anyOf(all as unknown as Bonuses)).toBe(true);
+  expect(anyOf({ ...none, current: [one("event", 150)] } as unknown as Bonuses)).toBe(true);
+});
+
+const part = (amount: number) => ({ basis: "amount" as const, rate: amount, quantity: 1, amount });
+const step = (goal: number, rate: number) => ({ goal, basis: "amount" as const, rate });
+const brief = (score: Parameters<typeof targetsOf>[0]) =>
+  targetsOf(score).map(({ hint, short, good, pays }) => [hint, short, good, pays]);
+
+it("shows what an extra still offers, and what it paid at the best step", () => {
+  const extra = { measure: "on_time_percent", goal: null, part: null, next: step(75, 100) };
+  expect(brief({ musts: [], extras: [extra] })).toEqual([["Goal 75%: $100.00", undefined, false, undefined]]);
+  const most = { ...extra, goal: 95, part: part(200), next: null };
+  expect(brief({ musts: [], extras: [most] })).toEqual([["Goal 95%", undefined, true, 200]]);
+});
+
+it("offers no better step of a count that never goes down", () => {
+  const extra = { measure: "speeding_events", goal: 1, part: part(50), next: step(0, 100) };
+  expect(brief({ musts: [], extras: [extra] })).toEqual([["Max 1", undefined, true, 50]]);
+  const over = { ...extra, goal: null, part: null, next: step(1, 50) };
+  expect(brief({ musts: [], extras: [over] })).toEqual([["Max 1", "Missed", false, undefined]]);
+  // Idling can still come down.
+  const idle = { measure: "idle_percent", goal: null, part: null, next: step(25, 50) };
+  expect(brief({ musts: [], extras: [idle] })).toEqual([["Max 25%: $50.00", undefined, false, undefined]]);
+});
+
+it("promises nothing after a must was missed for good, and says so", () => {
+  const extras = [{ measure: "on_time_percent", goal: 75, part: null, next: step(95, 100) }];
+  expect(brief({ musts: [{ measure: "violations", goal: 0, met: false }], extras })).toEqual([
+    ["Max 0, or no bonus", "Missed", false, undefined],
+    ["Goal 95%", undefined, false, undefined],
+  ]);
+  expect(brief({ musts: [{ measure: "miles", goal: 5000, met: false }], extras })).toEqual([
+    ["Goal 5,000, or no bonus", "Not yet", false, undefined],
+    ["Goal 95%: $100.00", undefined, false, undefined],
+  ]);
 });
 
 it("names periods", () => {
@@ -65,7 +105,7 @@ it("puts goals, readings and rates into words", () => {
   expect(readingOf("idle_percent", measured("idle_percent", null))).toBe("None yet");
   expect(readingOf("miles", [])).toBe("None yet");
   expect(rateOf({ basis: "per_mile", rate: 0.015 })).toBe("$0.015 a mile");
-  expect(rateOf({ basis: "percent", rate: 2.5 })).toBe("2.5% of trip pay");
+  expect(rateOf({ basis: "percent", rate: 2.125 })).toBe("2.125% of trip pay");
   expect(rateOf({ basis: "amount", rate: 250 })).toBe("$250.00");
   // One that a newer server measures.
   expect(nameOf("seat_belt_percent")).toBe("Seat belt percent");
@@ -77,9 +117,10 @@ it("says what counted against the driver", () => {
     how: "48 min late",
     where: "T-9, Halden",
   });
+  expect(markOf({ measure: "on_time_percent", ...item, late: 1500 }).how).toBe("25h late");
   expect(markOf({ measure: "paperwork_percent", ...item, late: null }).how).toBe("No POD");
-  expect(markOf({ measure: "paperwork_percent", ...item, late: 30.5 }).how).toBe("POD after 30.5 hours");
-  expect(markOf({ measure: "paperwork_percent", ...item, late: 80 }).how).toBe("POD after 3 days");
+  expect(markOf({ measure: "paperwork_percent", ...item, late: 30.5 }).how).toBe("POD after 30h 30m");
+  expect(markOf({ measure: "paperwork_percent", ...item, late: 120 }).how).toBe("POD after 5 days");
   expect(markOf({ measure: "violations", ...item, tripNumber: null, place: null })).toEqual({
     how: "Violations",
     where: "",

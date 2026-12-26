@@ -1,7 +1,8 @@
-import { OllieApiError, type OllieClient } from "@olliefms/sdk";
+import { OllieApiError, type OllieClient, type RequestOptions } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useApp, useMe } from "../context.js";
 import { can } from "../may.js";
+import { duration } from "../time.js";
 import { money } from "../ui/money.js";
 import { call, QUICK } from "./calls.js";
 import { dated } from "./model.js";
@@ -75,16 +76,21 @@ export interface Bonuses {
 }
 
 /** None from a server that has no bonuses yet. */
-export async function readBonuses(client: OllieClient, driver: string): Promise<Bonuses> {
+export async function readBonuses(
+  client: OllieClient,
+  driver: string,
+  options?: RequestOptions,
+): Promise<Bonuses> {
   try {
-    return await call<Bonuses>(client, "drivers.bonuses", driver, {}, QUICK);
+    return await call<Bonuses>(client, "drivers.bonuses", driver, {}, options);
   } catch (e) {
     if (e instanceof OllieApiError && e.status === 404) return { current: [], waiting: [], decided: [] };
     throw e;
   }
 }
 
-export function useBonuses() {
+/** Quick for Pay, whose statements wait for it. The page of its own gives a slow server its time. */
+export function useBonuses(options: RequestOptions | undefined = QUICK) {
   const { client } = useApp().session;
   const me = useMe();
   const driver = me.driverProfileId;
@@ -92,7 +98,7 @@ export function useBonuses() {
     queryKey: ["statements", "bonuses", driver],
     enabled: !!driver && can(me, "settlements.list"),
     retry: false,
-    queryFn: () => readBonuses(client, driver as string),
+    queryFn: () => readBonuses(client, driver as string, options),
   });
 }
 
@@ -103,10 +109,14 @@ export const anyOf = ({ current, waiting, decided }: Bonuses): boolean =>
 export const running = ({ current }: Bonuses) => current.filter(({ program }) => program.period !== "event");
 
 const cents = (n: number) => Math.round(n * 100);
-/** What the driver has so far in what is still going on. Undefined where nothing is. */
-export function soFar(all: Bonuses): number | undefined {
-  const list = running(all);
-  return list.length ? list.reduce((sum, { result }) => sum + cents(result.soFar), 0) / 100 : undefined;
+const sum = (list: Running[]) => list.reduce((n, { result }) => n + cents(result.soFar), 0) / 100;
+/** In one line: what is over and waits for the office, and what the driver has so far in what goes on. */
+export function inShort(all: Bonuses): string {
+  const [review, now] = [sum(all.waiting), sum(running(all))];
+  return [
+    ...(now || (!review && running(all).length) ? [`${money(now)} so far`] : []),
+    ...(review ? [`${money(review)} in review`] : []),
+  ].join(", ");
 }
 
 const MEASURES: Record<string, { name: string; unit?: "%" | " mpg"; most?: true }> = {
@@ -127,6 +137,8 @@ const MEASURES: Record<string, { name: string; unit?: "%" | " mpg"; most?: true 
   hard_braking_events: { name: "Hard braking", most: true },
   safety_score: { name: "Safety score" },
 };
+/** A count that never goes back down: over the limit is over for good. */
+const forGood = (measure: string) => !!MEASURES[measure]?.most && !MEASURES[measure]?.unit;
 /** A measure of a newer server goes by the server's own name for it. */
 export const nameOf = (measure: string): string => {
   const words = measure.replaceAll("_", " ");
@@ -148,9 +160,40 @@ const fine = new Intl.NumberFormat("en-US", {
   currency: "USD",
   maximumFractionDigits: 4,
 });
+const finest = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
 export function rateOf({ basis, rate }: { basis: Basis; rate: number }): string {
   if (basis === "per_mile") return `${fine.format(rate)} a mile`;
-  return basis === "percent" ? `${number.format(rate)}% of trip pay` : money(rate);
+  return basis === "percent" ? `${finest.format(rate)}% of trip pay` : money(rate);
+}
+
+export interface Target {
+  measure: string;
+  hint: string;
+  /** Where it isn't reached: for good, or still possible. */
+  short?: "Missed" | "Not yet";
+  good: boolean;
+  pays?: number;
+}
+/** Every target of a bonus, with what it asks and how the driver stands on it. */
+export function targetsOf({ musts, extras }: Pick<Score, "musts" | "extras">): Target[] {
+  // One must missed for good, and no extra pays any more.
+  const lost = musts.some(({ measure, met }) => !met && forGood(measure));
+  return [
+    ...musts.map(({ measure, goal, met }): Target => {
+      const short = met ? undefined : forGood(measure) ? "Missed" : "Not yet";
+      return { measure, hint: `${goalOf(measure, goal)}, or no bonus`, short, good: met };
+    }),
+    ...extras.map(({ measure, goal, part, next }): Target => {
+      const rest = { measure, good: !!part, pays: part?.amount };
+      // The better steps of such a count are past: what matters is the limit to stay under.
+      if (forGood(measure)) {
+        const hint = goalOf(measure, goal ?? next?.goal ?? 0);
+        return { ...rest, hint, short: goal === null ? "Missed" : undefined };
+      }
+      if (!next) return { ...rest, hint: goal === null ? "" : goalOf(measure, goal) };
+      return { ...rest, hint: goalOf(measure, next.goal) + (lost ? "" : `: ${rateOf(next)}`) };
+    }),
+  ];
 }
 
 /** "Q4 2026", "December 2026" or "2026", or the day of something that happened. */
@@ -170,15 +213,14 @@ export const marks = ({ measured }: Score) =>
   measured.flatMap((one) =>
     [...one.against, ...one.excused].map((item) => ({ measure: one.measure, ...item })),
   );
-const hours = (n: number) => (n < 48 ? `${number.format(n)} hours` : `${Math.floor(n / 24)} days`);
 export function markOf({ measure, late, tripNumber, place }: ReturnType<typeof marks>[number]) {
   const how =
     measure === "on_time_percent"
-      ? `${late} min late`
+      ? `${duration(late ?? 0)} late`
       : measure === "paperwork_percent"
         ? late === null
           ? "No POD"
-          : `POD after ${hours(late)}`
+          : `POD after ${duration(late * 60)}`
         : measure === "inspections_percent"
           ? "No inspection report"
           : nameOf(measure);
