@@ -339,3 +339,109 @@ test("photos go on being added while the driver looks at another page", async ({
   await page.getByRole("link", { name: "Scan" }).click();
   await expect(page.getByRole("img", { name: /^Page/ })).toHaveCount(6);
 });
+
+test("a driver sees where they stand on their bonuses, and what counted against them", async ({ page }) => {
+  const world = await driverWithTrip();
+  const stop = world.trip.stops[1].id;
+  const [trip, number] = [world.trip.id, world.trip.tripNumber];
+  const item = { day: day(-1), tripId: trip, tripNumber: number, stopId: stop, place: "Halden" };
+  const measured = { good: null, of: null, against: [], excused: [] };
+  const period = { key: "period:2026-10-01", from: "2026-10-01", to: "2026-12-31" };
+  const result = {
+    capped: false,
+    noTrips: false,
+    notEmployed: false,
+    event: null,
+    waiting: [],
+    musts: [],
+    extras: [],
+    measured: [],
+  };
+  const safe = {
+    ...period,
+    program: { id: "p1", name: "Safe and on time", description: "On all your miles.", period: "quarter" },
+    rules: { base: { basis: "per_mile", rate: 0.02 }, maxAmount: null },
+    result: {
+      ...result,
+      amount: null,
+      soFar: 93,
+      waiting: [{ for: "paperwork", tripId: trip, tripNumber: number, stopId: stop }],
+      musts: [
+        { measure: "violations", goal: 0, met: true },
+        { measure: "paperwork_percent", goal: 90, met: true },
+      ],
+      base: { basis: "per_mile", rate: 0.02, quantity: 3720, amount: 74.4 },
+      extras: [
+        {
+          measure: "on_time_percent",
+          goal: 75,
+          part: { basis: "per_mile", rate: 0.005, quantity: 3720, amount: 18.6 },
+          next: { goal: 95, basis: "per_mile", rate: 0.015 },
+        },
+      ],
+      measured: [
+        { ...measured, measure: "violations", value: 0 },
+        { ...measured, measure: "paperwork_percent", value: null },
+        {
+          measure: "on_time_percent",
+          value: 80,
+          good: 4,
+          of: 5,
+          against: [{ ...item, late: 48, excused: null }],
+          excused: [{ ...item, late: 72, excused: "Held at the shipper" }],
+        },
+      ],
+    },
+  };
+  const event = (name: string, amount: number | null, soFar: number) => ({
+    program: { id: name, name, description: null, period: "event" },
+    key: name,
+    from: "2027-01-25",
+    to: "2027-01-25",
+    result: { ...result, amount, soFar, event: { on: "anniversary", day: "2027-01-25", about: "1" } },
+  });
+  const decided = { ...period, id: "a1", programName: "Fuel", settledOn: null };
+  // The server these tests run against is from before bonuses.
+  await page.route(`${SERVER}/v1/drivers/${world.driver.id}/bonuses`, (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: {
+        current: [event("Anniversary", 150, 150), safe],
+        waiting: [
+          event("Clean inspection", null, 0),
+          {
+            ...safe,
+            key: "q3",
+            from: "2026-07-01",
+            to: "2026-09-30",
+            result: { ...result, amount: 500, soFar: 500 },
+          },
+        ],
+        decided: [
+          { ...decided, id: "a2", decision: "approved", amount: 50, reason: null },
+          { ...decided, decision: "declined", amount: 0, reason: "Left in November" },
+        ],
+      },
+    }),
+  );
+  await signIn(page, world.username);
+  await page.getByRole("link", { name: "Pay" }).click();
+  await page.getByRole("link", { name: "Bonuses $93.00 so far, $500.00 in review" }).click();
+  const card = page.getByRole("region", { name: "Safe and on time, Q4 2026" });
+  await expect(card).toContainText("So far$93.00Base$0.02 a mile$74.40ViolationsMax 0, or no bonus0");
+  await expect(card).toContainText("On timeGoal 95%: $0.015 a mile80% (4 of 5)+$18.60");
+  await expect(card.getByText("48 min late")).toBeHidden();
+  await card.getByText("Counted against you (1), excused (1)").click();
+  await expect(card.getByText("48 min late")).toBeVisible();
+  await expect(card.getByText("Held at the shipper")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Decided" })).toContainText(
+    "FuelQ4 2026$50.00Next statementFuelQ4 2026Office: Left in NovemberDeclined",
+  );
+  await expect(page.getByRole("region", { name: "Coming up" })).toContainText(/AnniversaryJan 25.*\$150\.00/);
+  await expect(page.getByRole("region", { name: "In review" })).toContainText(
+    /Clean inspection.*PendingSafe and on timeQ3 2026\$500\.00/,
+  );
+  // What the driver can still do for it.
+  await card.getByRole("link", { name: `POD needed ${number}` }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Halden");
+});
