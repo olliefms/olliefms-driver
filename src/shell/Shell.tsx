@@ -53,7 +53,7 @@ function Closed() {
   return (
     <div className="closed" role="status">
       <span>
-        <b>Your company's account is {closed}.</b> What you enter is kept on this phone until it opens again.
+        <b>Your company's account is {closed}.</b> Entries stay on this phone until it opens again.
       </span>
       <button
         type="button"

@@ -149,7 +149,7 @@ async function sendPaper(
     const { status, notes } = await client.expenses.get(expense);
     // It was sent back already.
     if (status === "submitted") return "done";
-    if (status !== "rejected") return { refused: "The office has decided on this receipt again meanwhile." };
+    if (status !== "rejected") return { refused: "The office has already decided on this receipt." };
     if (again.amount === null) await client.expenses.resubmit(expense, { note }, { idempotencyKey });
     else
       await client.expenses.update(

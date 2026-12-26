@@ -73,7 +73,7 @@ const isBrave = () => "brave" in navigator;
 const refused = () =>
   new Error(
     isBrave()
-      ? `Brave couldn't reach its push service. In Brave's privacy settings, turn on "Use Google services for push messaging", restart Brave, then turn on alerts here again. Or use this app in Chrome.`
+      ? `In Brave's privacy settings, turn on "Use Google services for push messaging" and restart Brave. Then try again, or use Chrome.`
       : "This browser can't reach its push service. Try again, or use this app in another browser.",
   );
 

@@ -143,7 +143,7 @@ export function ReportPage() {
     if ((!form && !error) || (!reports && !noList)) return <p className="dim">Loading…</p>;
     return (
       <Plain title="Can't open this inspection">
-        <p>{(error ?? noList)?.message ?? "It is no longer about your truck or trailer."}</p>
+        <p>{(error ?? noList)?.message ?? "No longer your truck or trailer."}</p>
       </Plain>
     );
   }

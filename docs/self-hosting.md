@@ -302,10 +302,10 @@ Send drivers the app's address. It takes them through three steps:
   bonus's name, description and reasons as the office typed them. Nothing shows for a driver without a bonus, or where `driver_pay` is off.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.
 
-| What you see                                                      | Likely cause                                                                                                                 |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| "The sign-in page could not be opened"                            | The server can't be reached, the app's address isn't in its `CORS_ORIGINS`, or its `PUBLIC_BASE_URL` isn't its https address |
-| "The application that sent you here is not known to this server." | `OLLIEFMS_CLIENT_ID` isn't the client id from step 1                                                                         |
-| The server says the redirect address isn't valid                  | It isn't exactly the app's address followed by `/callback`                                                                   |
-| "Your company hasn't turned phone alerts on."                     | `VAPID_SUBJECT` isn't set on the server                                                                                      |
-| "This app is for drivers"                                         | The account isn't linked to a driver record                                                                                  |
+| What you see                                           | Likely cause                                                                                                                 |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| "The sign-in page could not be opened"                 | The server can't be reached, the app's address isn't in its `CORS_ORIGINS`, or its `PUBLIC_BASE_URL` isn't its https address |
+| "This server doesn't know the app that sent you here." | `OLLIEFMS_CLIENT_ID` isn't the client id from step 1                                                                         |
+| The server says the redirect address isn't valid       | It isn't exactly the app's address followed by `/callback`                                                                   |
+| "Your company hasn't turned phone alerts on."          | `VAPID_SUBJECT` isn't set on the server                                                                                      |
+| "This app is for drivers"                              | The account isn't linked to a driver record                                                                                  |

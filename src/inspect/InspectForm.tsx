@@ -179,15 +179,14 @@ function Filling(props: {
       </div>
       {other && (
         <p className="warn box" role="alert">
-          Your truck or trailers have changed since you began.
+          Your truck or trailers changed since you started.
         </p>
       )}
       {added.length > 0 && (
         <div className="warn box" role="alert">
           {added.map(({ unit, known }) => (
             <p key={unit.id}>
-              Reported since you began, {nameOf(unit)}:{" "}
-              {known.map(({ description }) => description).join(", ")}
+              New on {nameOf(unit)}: {known.map(({ description }) => description).join(", ")}
             </p>
           ))}
           <button
@@ -207,7 +206,7 @@ function Filling(props: {
         </div>
       )}
       {unread.length > 0 && (
-        <p className="warn">Defects reported before on {unread.map(nameOf).join(", ")} aren't loaded yet.</p>
+        <p className="warn">Earlier defects on {unread.map(nameOf).join(", ")} not loaded yet.</p>
       )}
       <fieldset className="chips two" aria-label="Kind">
         {(["pre_trip", "post_trip"] as const).map((kind) => (
