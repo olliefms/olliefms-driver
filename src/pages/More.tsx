@@ -134,7 +134,7 @@ function SignOut() {
       {unreached && (
         <p className="warn box" role="alert">
           {suspended ? "Your company's account is suspended" : "Can't reach the server"}, so you're still
-          signed in. Signing out here only leaves the sign-in open on the server.
+          signed in. If you sign out on this phone only, you stay signed in on the server.
         </p>
       )}
       <button

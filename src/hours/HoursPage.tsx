@@ -10,7 +10,7 @@ import { useHours, usePlan } from "./queries.js";
 
 const OLD: Record<string, string> = {
   none: "No hours entered yet.",
-  too_old: "Your hours are too old. Enter them again.",
+  too_old: "Your hours are out of date. Enter your current hours.",
   moved_since: "Your truck has moved since you entered your hours.",
   may_have_rested: "No driving seen for 10 hours or more. Enter your hours.",
 };

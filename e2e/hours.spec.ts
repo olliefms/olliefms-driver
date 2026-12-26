@@ -69,7 +69,7 @@ test("a rest entered before is never taken for the one that begins now", async (
   // Left lying, the clocks on the log have run on.
   await page.clock.fastForward("16:00");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("alert")).toContainText("Read your log again");
+  await expect(page.getByRole("alert")).toContainText("Check your log again");
   await expect(page.getByLabel("Drive, hours")).toHaveValue("");
   await page.clock.setSystemTime(new Date());
   await fill();
@@ -129,7 +129,7 @@ test("a rest that was broken by driving is said to be, until it is entered right
   // A night parked since.
   parked.push({ from: at(-12), to: at(-1) });
   await page.reload();
-  await expect(page.getByText(/^Counts .* to .* parked as a rest\.$/)).toBeVisible();
+  await expect(page.getByText(/^Parked .* to .*, counted as rest\.$/)).toBeVisible();
   await page.getByRole("link", { name: "Trip", exact: true }).click();
   await expect(page.getByRole("link", { name: /^Hours.*Estimated/ })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
