@@ -215,6 +215,39 @@ test("per diem stands on its own in a statement, and the year's days away come a
     "Of that, tax-free per diem$360.00",
   );
 
+  // Out of a fixed total: the pay, less per diem, and per diem added back.
+  await page.route(`${SERVER}/v1/settlements/${draft.id}`, async (route) => {
+    const response = await route.fetch();
+    const one = await response.json();
+    const [line] = one.lines;
+    const lines = [
+      { ...line, kind: "trip_pay", description: "Trip T-1", amount: 1400 },
+      {
+        ...line,
+        description: "Trip pay taken out as per diem",
+        amount: -1360,
+        detail: { perDiemFromPay: true },
+      },
+      { ...line, kind: "per_diem", description: "Per diem, 5 days away", amount: 1360 },
+    ];
+    await route.fulfill({ response, json: { ...one, lines, perDiem: { taxFree: 1360, fromPay: 1360 } } });
+  });
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Trips" })).toContainText(
+    /T-1.*\$1,400\.00.*taken out.*−\$1,360\.00Trip pay left, taxable\$40\.00/,
+  );
+  await expect(page.getByRole("region", { name: "Adjustments" })).toHaveCount(0);
+
+  // Large text on a small phone: every amount stays on the screen.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px"));
+  const right = await page
+    .locator(".amount")
+    .evaluateAll((all) => Math.max(...all.map((one) => one.getBoundingClientRect().right)));
+  expect(right).toBeLessThanOrEqual(320);
+  if (size) await page.setViewportSize(size);
+
   const year = Number(day(0).slice(0, 4));
   const away = { needsReview: false, place: "Joliet, IL", correction: null };
   await page.route(`${SERVER}/v1/drivers/${world.driver.id}/days-away**`, async (route) => {
