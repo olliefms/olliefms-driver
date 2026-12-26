@@ -228,13 +228,16 @@ test("per diem stands on its own in a statement, and the year's days away come a
         amount: -1360,
         detail: { perDiemFromPay: true },
       },
-      { ...line, kind: "per_diem", description: "Per diem, 17 days at $80.00", amount: 1360 },
+      { ...line, kind: "per_diem", description: "Per diem, 18 days away paid as 17 at $80.00", amount: 1360 },
     ];
     await route.fulfill({ response, json: { ...one, lines, perDiem: { taxFree: 1360, fromPay: 1360 } } });
   });
   await page.reload();
   await expect(page.getByRole("region", { name: "Trips" })).toContainText(
     /T-1.*\$1,400\.00Less per diem−\$1,360\.00Taxable trip pay\$40\.00/,
+  );
+  await expect(page.getByRole("region", { name: "Tax-free per diem" })).toContainText(
+    "Per diem, 17 days at $80.00$1,360.00",
   );
   await expect(page.getByRole("region", { name: "Adjustments" })).toHaveCount(0);
 

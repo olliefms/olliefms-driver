@@ -51,13 +51,20 @@ const GROUPS: [string, string[]][] = [
 type Line = Settlement["lines"][number];
 /** Trip pay that a company with a fixed total pays as per diem instead: taken off here, added back there. */
 const movedOut = ({ detail }: Line) => detail?.perDiemFromPay === true;
+// "5 days away paid as 4 at $80.00", on statements from before the server wrote "4 days at $80.00".
+const LONG_DAYS = /[\d.]+ days? away paid as ([\d.]+)(?= )/;
 /** A line's words, and its day where that says something: per diem is dated the end of the period. */
 export function wording(line: Line): { says: string; on?: string } {
   if (movedOut(line)) return { says: "Less per diem" };
   // As text: the SDK doesn't know these kinds yet.
   const kind: string = line.kind;
-  if (kind === "per_diem_excess") return { says: "Over the IRS limit" };
-  return kind === "per_diem" ? { says: line.description } : { says: line.description, on: line.occurredOn };
+  if (kind === "per_diem_excess") {
+    const limit = line.detail?.irsLimit;
+    return { says: `Over the ${typeof limit === "number" ? `${money(limit)} ` : ""}IRS limit` };
+  }
+  return kind === "per_diem"
+    ? { says: line.description.replace(LONG_DAYS, (_, n) => `${n} ${n === "1" ? "day" : "days"}`) }
+    : { says: line.description, on: line.occurredOn };
 }
 const groupOf = (line: Line) =>
   movedOut(line) ? "Trips" : (GROUPS.find(([, kinds]) => kinds.includes(line.kind))?.[0] ?? "Other");
