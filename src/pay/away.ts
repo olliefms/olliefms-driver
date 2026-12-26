@@ -1,14 +1,9 @@
-import {
-  OllieApiError,
-  type OllieClient,
-  OPERATIONS,
-  type OperationId,
-  type RequestOptions,
-} from "@olliefms/sdk";
+import { OllieApiError, type OllieClient } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useApp, useMe } from "../context.js";
 import { can } from "../may.js";
 import { addDays, dayOf } from "../time.js";
+import { call, QUICK } from "./calls.js";
 
 // The days a driver was away from home, as the server counts them for per diem and for taxes.
 
@@ -34,29 +29,8 @@ export interface AwayYear {
   counted?: Dates[];
 }
 
-// The SDK in vendor/ is from before these calls. Described to it here, they go out like any other: signed,
-// tried again and with the same errors. Delete this once the SDK has them.
-const read = { ...OPERATIONS["settlements.pdf"] };
-const ADDED = {
-  "drivers.daysAway.list": { ...read, path: "/v1/drivers/{id}/days-away", response: "json" },
-  "drivers.daysAway.pdf": { ...read, path: "/v1/drivers/{id}/days-away/pdf" },
-};
-for (const [id, one] of Object.entries(ADDED))
-  if (!(id in OPERATIONS)) Object.assign(OPERATIONS, { [id]: one });
-const call = <T>(
-  client: OllieClient,
-  id: keyof typeof ADDED,
-  driver: string,
-  query: object,
-  options?: RequestOptions,
-) =>
-  client.transport.call(id as OperationId, { path: { id: driver }, query } as never, options) as Promise<T>;
-
 export const awayPdf = (client: OllieClient, driver: string, year: number) =>
   call<{ blob(): Promise<Blob> }>(client, "drivers.daysAway.pdf", driver, { year });
-
-// Pay waits for these before it shows the statements, so that nothing moves under the thumb.
-const QUICK: RequestOptions = { timeoutMs: 8_000, retry: false };
 
 /** A year's days, newest first. None from a server that doesn't count them yet. */
 export async function readAway(client: OllieClient, driver: string, year: number): Promise<AwayYear> {

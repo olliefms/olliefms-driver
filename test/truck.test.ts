@@ -170,6 +170,7 @@ it("opens the driver's own page for a paper that runs out", () => {
   expect(pageOfNotice({ path: "/compliance/records/x", payload: {} })).toBeUndefined();
   expect(pageOfNotice({ path: "/drivers/y", payload: {} })).toBeUndefined();
   expect(pageOfNotice({ path: "/trips/x", payload: {} })).toBe("/trips/x");
+  expect(pageOfNotice({ path: "/drivers/y/bonuses", payload: {} })).toBe("/pay/bonuses");
 });
 
 it("drops the one hooked last where two owners have the same number", () => {

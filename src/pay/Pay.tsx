@@ -7,6 +7,7 @@ import { Plain } from "../shell/Shell.js";
 import { DAY, dayOf, days } from "../time.js";
 import { money } from "../ui/money.js";
 import { tally, useAway, yearOf } from "./away.js";
+import { anyOf, soFar, useBonuses } from "./bonus.js";
 import { categoryOf, dated, period, verdict } from "./model.js";
 
 export function Pay() {
@@ -55,13 +56,25 @@ function Statements() {
     queryFn: async () => (await client.settlements.list({ limit: 52 })).items,
   });
   const { data: years, isLoading, errorUpdateCount } = useAway();
+  const bonuses = useBonuses();
   // Also while it is asked again.
   const unread = !years && errorUpdateCount > 0;
+  const unreadBonuses = !bonuses.data && bonuses.errorUpdateCount > 0;
+  const earned = bonuses.data && soFar(bonuses.data);
   const away = years && yearOf(years);
   if (error && !data) return <p className="card">{error.message}</p>;
-  if (!data || (isLoading && !unread)) return <p className="dim">Loading…</p>;
+  if (!data || (isLoading && !unread) || (bonuses.isLoading && !unreadBonuses))
+    return <p className="dim">Loading…</p>;
   return (
     <>
+      {(unreadBonuses || (bonuses.data && anyOf(bonuses.data))) && (
+        <section className="card list" aria-label="Bonuses">
+          <Link className="row" to="/pay/bonuses">
+            <b>Bonuses</b>
+            {earned !== undefined && <span className="amount">{money(earned)} so far</span>}
+          </Link>
+        </section>
+      )}
       {(away || unread) && (
         <section className="card list" aria-label="Days away">
           <Link className="row" to="/pay/away">

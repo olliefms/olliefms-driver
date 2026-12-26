@@ -28,6 +28,7 @@ import { More } from "./pages/More.js";
 import { NotADriver, Notice, SignedOut } from "./pages/SignedOut.js";
 import { Unsent } from "./pages/Unsent.js";
 import { Away } from "./pay/Away.js";
+import { BonusPage } from "./pay/Bonuses.js";
 import { Pay } from "./pay/Pay.js";
 import { ReceiptPage } from "./pay/ReceiptPage.js";
 import { Statement } from "./pay/Statement.js";
@@ -175,6 +176,7 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
           <Route path="/papers/:paper" element={<PaperPage />} />
           <Route path="/pay" element={<Pay />} />
           <Route path="/pay/away" element={<Away />} />
+          <Route path="/pay/bonuses" element={<BonusPage />} />
           <Route path="/pay/statements/:statement" element={<Statement />} />
           <Route path="/pay/receipts/:receipt" element={<ReceiptPage />} />
           <Route path="/alerts" element={<Alerts />} />
