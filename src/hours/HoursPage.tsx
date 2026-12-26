@@ -10,9 +10,9 @@ import { useHours, usePlan } from "./queries.js";
 
 const OLD: Record<string, string> = {
   none: "No hours entered yet.",
-  too_old: "The hours you entered are too old to plan with.",
+  too_old: "Your hours are too old. Enter them again.",
   moved_since: "Your truck has moved since you entered your hours.",
-  may_have_rested: "Your truck stood, or wasn't seen, for 10 hours or more. Enter your hours.",
+  may_have_rested: "No driving seen for 10 hours or more. Enter your hours.",
 };
 
 export function HoursPage() {
@@ -69,12 +69,12 @@ export function HoursPage() {
           </dl>
           {rest ? (
             <p className="warn">
-              Counts {when(rest.from, undefined, now)} to {when(rest.to, undefined, now)} parked as a rest.
+              Parked {when(rest.from, undefined, now)} to {when(rest.to, undefined, now)}, counted as rest.
             </p>
           ) : (
             hours.restBroken && (
               <p className="warn">
-                Driving or work came after that rest began. It counts from {when(hours.asOf, undefined, now)}.
+                Driving or work since that rest began. Rest counted from {when(hours.asOf, undefined, now)}.
               </p>
             )
           )}
@@ -114,7 +114,7 @@ function Planned({ plan, trip, at }: { plan: Plan; trip: Trip; at: number }) {
     <section className="card list" aria-labelledby="plan">
       <h2 id="plan">Plan for trip {trip.tripNumber}</h2>
       {!isFresh({ at }, now) && <p className="warn">As of {when(at, undefined, now)}.</p>}
-      {moved && <p className="warn">Your truck has moved since you entered your hours. Update them.</p>}
+      {moved && <p className="warn">Truck moved since. Update your hours.</p>}
       <div className="row">
         <b className={plan.verdict === "on_time" ? "good" : "warn"}>{VERDICT[plan.verdict]}</b>
         {plan.leaveBy && <span>Leave by {when(plan.leaveBy, undefined, now)}</span>}

@@ -31,7 +31,7 @@ export async function sendOfInspection(
       await client.me.reviewInspection(inspection, { signedName, reviewedAt, readAt }, { idempotencyKey });
     } catch (e) {
       if (e instanceof OllieApiError && e.status === 404)
-        return { refused: "This report is no longer about your truck or trailer." };
+        return { refused: "No longer your truck or trailer." };
       throw e;
     }
     return "done";
@@ -61,7 +61,7 @@ export async function sendOfInspection(
     const trailer = at === undefined ? undefined : report.trailers?.[Number(at)]?.trailerId;
     if (!trailer) throw e;
     return {
-      refused: `Trailer ${units[trailer] ?? ""} wasn't hooked to your truck. Tell dispatch what you found on it.`,
+      refused: `Trailer ${units[trailer] ?? ""} wasn't on your truck. Tell dispatch what you found.`,
       without: trailer,
     };
   }

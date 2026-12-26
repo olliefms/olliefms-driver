@@ -82,9 +82,7 @@ export function PhoneAlerts({ quiet = false, lost = false }: { quiet?: boolean; 
           </button>
         </div>
         <Awake />
-        {test.isSuccess && (
-          <p>No test alert? Check this phone's notification settings for the app or browser.</p>
-        )}
+        {test.isSuccess && <p>No test alert? Check the phone's notification settings.</p>}
         {test.error && (
           <p className="warn box" role="alert">
             {plain(test.error)}
@@ -102,11 +100,9 @@ export function PhoneAlerts({ quiet = false, lost = false }: { quiet?: boolean; 
     );
   return (
     <section className="card">
-      <b>{stopped ? "Alerts stopped on this phone" : "This phone doesn't show alerts yet"}</b>
+      <b>{stopped ? "Alerts stopped on this phone" : "Alerts are off on this phone"}</b>
       {state === "install" && <InstallSteps />}
-      {state === "blocked" && (
-        <p>They are blocked. Allow notifications for this app in your phone's settings.</p>
-      )}
+      {state === "blocked" && <p>Blocked. Allow notifications for this app in your phone's settings.</p>}
       {change.error && (
         <p className="warn box" role="alert">
           {plain(change.error)}

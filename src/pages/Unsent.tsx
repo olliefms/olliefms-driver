@@ -62,7 +62,7 @@ export function Unsent() {
       <h1>Not sent yet</h1>
       {outbox.loose() && (
         <p className="warn box">
-          This phone has no room to keep these. Leave the app open until they are sent.
+          No room on this phone to keep these. Leave the app open until they're sent.
         </p>
       )}
       {entries.length === 0 ? (

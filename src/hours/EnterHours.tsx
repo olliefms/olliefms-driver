@@ -48,7 +48,7 @@ export function EnterHours() {
       setStatus(undefined);
       setSince({ box: "" });
       setStarted(undefined);
-      return wrong("drive", "You began this over 15 minutes ago. Read your log again.");
+      return wrong("drive", "Started over 15 minutes ago. Check your log again.");
     }
     const left = (clock: Clock) => minutesOf(...typed[clock], MOST[clock]);
     const [drive, shift, cycle, untilBreak] = [left("drive"), left("shift"), left("cycle"), left("break")];

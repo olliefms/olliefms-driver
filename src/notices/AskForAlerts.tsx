@@ -47,7 +47,7 @@ export function useAsksForAlerts(me: Me): {
 export const PutOnPhone = ({ close }: { close: () => void }) => (
   <Notice title="Put the app on your phone">
     <InstallSteps />
-    <p>Sign in there once more. Alerts work only from the Home Screen.</p>
+    <p>Then sign in there. Alerts only work from the Home Screen.</p>
     <button type="button" className="button" onClick={close}>
       Not now
     </button>
@@ -62,7 +62,7 @@ export function AskForAlerts({ me, publicKey, close }: { me: Me; publicKey: stri
   const [problem, setProblem] = useState<string>();
   return (
     <Notice title="Get alerts on this phone">
-      <p>New trips, added stops, cancellations and warnings about your stops, even when the app is closed.</p>
+      <p>New trips, changes and stop warnings, even when the app is closed.</p>
       <Awake />
       {problem && (
         <p className="warn box" role="alert">

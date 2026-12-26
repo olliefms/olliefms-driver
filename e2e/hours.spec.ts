@@ -112,7 +112,7 @@ test("a rest that was broken by driving is said to be, until it is entered right
   });
   await signIn(page, world.username);
   await page.getByRole("link", { name: /^Hours/ }).click();
-  const broken = page.getByText("Driving or work came after that rest began.");
+  const broken = page.getByText("Driving or work since that rest began.");
   await expect(broken).toBeVisible();
   await expect(page.getByText("From your truck")).toBeVisible();
   await page.getByRole("link", { name: "Update" }).click();
