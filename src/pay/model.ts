@@ -42,17 +42,34 @@ export function verdict(one: Expense): { says: string; tone: Tone } {
 const GROUPS: [string, string[]][] = [
   ["Trips", ["trip_pay"]],
   ["Per diem", ["per_diem", "per_diem_excess"]],
+  ["Minimum pay", ["minimum_pay", "minimum_pay_credit"]],
   ["Paid back", ["reimbursement"]],
   ["Adjustments", ["adjustment"]],
   ["Deductions", ["expense_deduction", "deduction", "carried_balance"]],
 ];
+type Line = Settlement["lines"][number];
+/** Trip pay that a company with a fixed total pays as per diem instead: taken off here, added back there. */
+const movedOut = ({ detail }: Line) => detail?.perDiemFromPay === true;
+const groupOf = (line: Line) =>
+  movedOut(line) ? "Trips" : (GROUPS.find(([, kinds]) => kinds.includes(line.kind))?.[0] ?? "Other");
+
 /** Every line is in one of them, or the lines wouldn't add up to the total. */
-export function grouped(lines: Settlement["lines"]) {
-  const known = GROUPS.flatMap(([, kinds]) => kinds);
-  return [
-    ...GROUPS.map(([name, kinds]) => ({ name, lines: lines.filter(({ kind }) => kinds.includes(kind)) })),
-    { name: "Other", lines: lines.filter(({ kind }) => !known.includes(kind)) },
-  ].filter((group) => group.lines.length);
+export function grouped(lines: Line[]) {
+  return [...GROUPS.map(([name]) => name), "Other"]
+    .map((name) => {
+      const mine = lines.filter((line) => groupOf(line) === name);
+      return { name, lines: [...mine.filter((line) => !movedOut(line)), ...mine.filter(movedOut)] };
+    })
+    .filter((group) => group.lines.length);
+}
+
+/** The driver's own trip pay that is left as wages, where per diem was taken out of it. */
+export function wagesLeft({ driverId, lines }: Pick<Settlement, "driverId" | "lines">): number | undefined {
+  if (!lines.some(movedOut)) return undefined;
+  const own = lines.filter(
+    (line) => movedOut(line) || (line.kind === "trip_pay" && line.driverId === driverId),
+  );
+  return own.reduce((sum, { amount }) => sum + Math.round((amount ?? 0) * 100), 0) / 100;
 }
 
 /** What of the earnings is per diem that isn't taxed. A server from before per diem doesn't say. */

@@ -718,3 +718,8 @@ textarea {
 .steps svg {
   vertical-align: -4px;
 }
+
+/* A minus sign stays with its number. */
+.amount {
+  white-space: nowrap;
+}

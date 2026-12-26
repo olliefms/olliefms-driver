@@ -5,7 +5,7 @@ import { can, whyNot } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { money } from "../ui/money.js";
 import { Pdf } from "../ui/Pdf.js";
-import { dated, grouped, period, type Settlement, taxFree } from "./model.js";
+import { dated, grouped, period, type Settlement, taxFree, wagesLeft } from "./model.js";
 
 const METHOD = { ach: "ACH", check: "check", cash: "cash", card: "card", other: "other" };
 
@@ -23,6 +23,7 @@ export function Statement() {
     return <Plain title={whyNot(me, "settlements.get", "You can't open this")} />;
   if (!data) return error ? <Plain title="Can't open this statement">{<p>{error.message}</p>}</Plain> : null;
   const { payment } = data;
+  const left = wagesLeft(data);
   return (
     <>
       <Back to="/pay" />
@@ -51,9 +52,15 @@ export function Statement() {
                 {line.description}
                 <small>{dated(line.occurredOn)}</small>
               </span>
-              <span>{line.amount === null ? "" : money(line.amount)}</span>
+              <span className="amount">{line.amount === null ? "" : money(line.amount)}</span>
             </div>
           ))}
+          {name === "Trips" && left !== undefined && (
+            <div className="row">
+              <b>Trip pay left, taxable</b>
+              <span className="amount">{money(left)}</span>
+            </div>
+          )}
         </section>
       ))}
       <Totals data={data} />
@@ -76,7 +83,7 @@ function Totals({ data }: { data: Settlement }) {
       {rows.map(([name, amount]) => (
         <div key={name} className="row">
           <b>{name}</b>
-          <span>{money(amount)}</span>
+          <span className="amount">{money(amount)}</span>
         </div>
       ))}
     </section>

@@ -1,7 +1,7 @@
 import { createClient } from "@olliefms/sdk";
 import { expect, it } from "vitest";
 import { type AwayDay, awayPdf, byMonth, readAway, tally, uncounted, yearOf } from "../src/pay/away.js";
-import { grouped, type Settlement, taxFree } from "../src/pay/model.js";
+import { grouped, type Settlement, taxFree, wagesLeft } from "../src/pay/model.js";
 
 const day = (day: string, more: Partial<AwayDay> = {}): AwayDay => ({
   day,
@@ -113,4 +113,33 @@ it("shows every line of a statement, also of a kind it doesn't know", () => {
   expect(taxFree({} as Settlement)).toBe(0);
   expect(taxFree({ perDiem: null } as unknown as Settlement)).toBe(0);
   expect(taxFree({ perDiem: { taxFree: 360 } } as unknown as Settlement)).toBe(360);
+});
+
+it("shows per diem out of a fixed total as pay, less per diem, then per diem added back", () => {
+  const line = (kind: string, amount: number, more = {}) => ({
+    kind,
+    amount,
+    driverId: "d1",
+    detail: null,
+    ...more,
+  });
+  // The order of a server is not relied on.
+  const lines = [
+    line("adjustment", -320, { detail: { perDiemFromPay: true } }),
+    line("trip_pay", 1000.1),
+    line("trip_pay", 500.2),
+    line("trip_pay", 90, { driverId: "hired" }),
+    line("per_diem", 320),
+    line("adjustment", 25),
+    line("minimum_pay", 40),
+  ] as unknown as Settlement["lines"];
+  expect(grouped(lines).map(({ name, lines }) => [name, ...lines.map(({ amount }) => amount)])).toEqual([
+    ["Trips", 1000.1, 500.2, 90, -320],
+    ["Per diem", 320],
+    ["Minimum pay", 40],
+    ["Adjustments", 25],
+  ]);
+  expect(wagesLeft({ driverId: "d1", lines })).toBe(1180.3);
+  // Nothing was taken out: the trips are what they are.
+  expect(wagesLeft({ driverId: "d1", lines: lines.slice(1) })).toBeUndefined();
 });
