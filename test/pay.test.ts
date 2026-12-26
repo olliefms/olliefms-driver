@@ -1,7 +1,7 @@
 import { createClient } from "@olliefms/sdk";
 import { expect, it } from "vitest";
 import { type AwayDay, awayPdf, byMonth, readAway, tally, uncounted, yearOf } from "../src/pay/away.js";
-import { grouped, type Settlement, taxFree, wagesLeft } from "../src/pay/model.js";
+import { grouped, type Settlement, wagesLeft, wording } from "../src/pay/model.js";
 
 const day = (day: string, more: Partial<AwayDay> = {}): AwayDay => ({
   day,
@@ -106,13 +106,11 @@ it("shows every line of a statement, also of a kind it doesn't know", () => {
   })) as unknown as Settlement["lines"];
   expect(grouped(lines).map(({ name, lines }) => [name, lines.length])).toEqual([
     ["Trips", 1],
-    ["Per diem", 2],
+    ["Tax-free per diem", 1],
+    ["Taxable per diem", 1],
     ["Deductions", 1],
     ["Other", 1],
   ]);
-  expect(taxFree({} as Settlement)).toBe(0);
-  expect(taxFree({ perDiem: null } as unknown as Settlement)).toBe(0);
-  expect(taxFree({ perDiem: { taxFree: 360 } } as unknown as Settlement)).toBe(360);
 });
 
 it("shows per diem out of a fixed total as pay, less per diem, then per diem added back", () => {
@@ -136,11 +134,25 @@ it("shows per diem out of a fixed total as pay, less per diem, then per diem add
   ] as unknown as Settlement["lines"];
   expect(grouped(lines).map(({ name, lines }) => [name, ...lines.map(({ amount }) => amount)])).toEqual([
     ["Trips", 1000.1, 500.2, 90, -320],
-    ["Per diem", 320],
+    ["Tax-free per diem", 320],
     ["Minimum pay", 40, -5],
     ["Adjustments", 25],
   ]);
   expect(wagesLeft({ driverId: "d1", lines })).toBe(1180.3);
   // Nothing was taken out: the trips are what they are.
   expect(wagesLeft({ driverId: "d1", lines: lines.slice(1) })).toBeUndefined();
+});
+
+it("words per diem shortly, also as an older server wrote it, and leaves other lines as they are", () => {
+  const says = (kind: string, detail: unknown = null, description = "As written") =>
+    wording({ kind, detail, description, occurredOn: "2026-12-26" } as never);
+  expect(says("adjustment", { perDiemFromPay: true })).toEqual({ says: "Less per diem" });
+  expect(says("per_diem_excess")).toEqual({ says: "Over the IRS limit" });
+  expect(says("per_diem_excess", { irsLimit: 360 })).toEqual({ says: "Over the $360.00 IRS limit" });
+  const diem = (text: string) => says("per_diem", null, text).says;
+  expect(diem("Per diem, 5 days away paid as 4.5 at $80.00")).toBe("Per diem, 4.5 days at $80.00");
+  expect(diem("Per diem, 2 days away paid as 1 at $80.00")).toBe("Per diem, 1 day at $80.00");
+  expect(diem("Per diem, 4 days at $80.00")).toBe("Per diem, 4 days at $80.00");
+  expect(diem("Per diem, 2,500 miles at $0.16")).toBe("Per diem, 2,500 miles at $0.16");
+  expect(says("adjustment")).toEqual({ says: "As written", on: "2026-12-26" });
 });

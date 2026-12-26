@@ -5,7 +5,7 @@ import { can, whyNot } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { money } from "../ui/money.js";
 import { Pdf } from "../ui/Pdf.js";
-import { dated, grouped, period, type Settlement, taxFree, wagesLeft } from "./model.js";
+import { dated, grouped, period, type Settlement, wagesLeft, wording } from "./model.js";
 
 const METHOD = { ach: "ACH", check: "check", cash: "cash", card: "card", other: "other" };
 
@@ -47,19 +47,22 @@ export function Statement() {
       {grouped(data.lines).map(({ name, lines }) => (
         <section key={name} className="card list" aria-label={name}>
           <h2>{name}</h2>
-          {lines.map((line, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: an approved statement's lines never move
-            <div key={i} className="row">
-              <span>
-                {line.description}
-                <small>{dated(line.occurredOn)}</small>
-              </span>
-              <span className="amount">{line.amount === null ? "" : money(line.amount)}</span>
-            </div>
-          ))}
+          {lines.map((line, i) => {
+            const { says, on } = wording(line);
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: an approved statement's lines never move
+              <div key={i} className="row">
+                <span>
+                  {says}
+                  {on && <small>{dated(on)}</small>}
+                </span>
+                <span className="amount">{line.amount === null ? "" : money(line.amount)}</span>
+              </div>
+            );
+          })}
           {name === "Trips" && left !== undefined && (
             <div className="row">
-              <b>{hired ? "Your own trip pay left, taxable" : "Trip pay left, taxable"}</b>
+              <b>{hired ? "Your taxable trip pay" : "Taxable trip pay"}</b>
               <span className="amount">{money(left)}</span>
             </div>
           )}
@@ -74,7 +77,6 @@ export function Statement() {
 function Totals({ data }: { data: Settlement }) {
   const rows: [string, number][] = [
     ["Earnings", data.earnings],
-    ...(taxFree(data) ? [["Of that, tax-free per diem", taxFree(data)] as [string, number]] : []),
     ...(data.deductions ? [["Deductions", -Math.abs(data.deductions)] as [string, number]] : []),
     ["Net pay", data.netPay],
     ...(data.carriedOut ? [["Carried to the next statement", data.carriedOut] as [string, number]] : []),

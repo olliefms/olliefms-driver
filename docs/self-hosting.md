@@ -289,7 +289,7 @@ Send drivers the app's address. It takes them through three steps:
   The app keeps nothing about pay on the phone, except receipts that aren't sent yet.
 - **Per diem and days away.** With a server that pays
   [per diem](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/per-diem.md) (`970dbe4` or later),
-  a statement shows per diem on its own, with what of it is tax-free. Where the company pays it out of a fixed total
+  a statement shows tax-free per diem on its own, apart from any over the IRS limit, which is taxable. Where the company pays it out of a fixed total
   (from [pull request 219](https://github.com/olliefms/olliefms-server/pull/219) on), the statement shows the pay for the trips, less the per diem, and then the per diem added back. Whether a driver
   joins, where they may choose, is recorded by the office, not in the app. Once a driver has days away, Pay lists them for
   this year and last, with the year's PDF, which an owner-operator can use for their taxes. The server counts days only while someone at the company is paid per diem, and only for a driver

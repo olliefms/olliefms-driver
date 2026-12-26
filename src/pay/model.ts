@@ -41,7 +41,8 @@ export function verdict(one: Expense): { says: string; tone: Tone } {
 // The kinds as plain text: a newer server has some that the SDK doesn't know yet.
 const GROUPS: [string, string[]][] = [
   ["Trips", ["trip_pay"]],
-  ["Per diem", ["per_diem", "per_diem_excess"]],
+  ["Tax-free per diem", ["per_diem"]],
+  ["Taxable per diem", ["per_diem_excess"]],
   ["Minimum pay", ["minimum_pay", "minimum_pay_credit"]],
   ["Paid back", ["reimbursement"]],
   ["Adjustments", ["adjustment"]],
@@ -50,6 +51,21 @@ const GROUPS: [string, string[]][] = [
 type Line = Settlement["lines"][number];
 /** Trip pay that a company with a fixed total pays as per diem instead: taken off here, added back there. */
 const movedOut = ({ detail }: Line) => detail?.perDiemFromPay === true;
+// "5 days away paid as 4 at $80.00", on statements from before the server wrote "4 days at $80.00".
+const LONG_DAYS = /[\d.]+ days? away paid as ([\d.]+)(?= )/;
+/** A line's words, and its day where that says something: per diem is dated the end of the period. */
+export function wording(line: Line): { says: string; on?: string } {
+  if (movedOut(line)) return { says: "Less per diem" };
+  // As text: the SDK doesn't know these kinds yet.
+  const kind: string = line.kind;
+  if (kind === "per_diem_excess") {
+    const limit = line.detail?.irsLimit;
+    return { says: `Over the ${typeof limit === "number" ? `${money(limit)} ` : ""}IRS limit` };
+  }
+  return kind === "per_diem"
+    ? { says: line.description.replace(LONG_DAYS, (_, n) => `${n} ${n === "1" ? "day" : "days"}`) }
+    : { says: line.description, on: line.occurredOn };
+}
 const groupOf = (line: Line) =>
   movedOut(line) ? "Trips" : (GROUPS.find(([, kinds]) => kinds.includes(line.kind))?.[0] ?? "Other");
 
@@ -71,10 +87,6 @@ export function wagesLeft({ driverId, lines }: Pick<Settlement, "driverId" | "li
   );
   return own.reduce((sum, { amount }) => sum + Math.round((amount ?? 0) * 100), 0) / 100;
 }
-
-/** What of the earnings is per diem that isn't taxed. A server from before per diem doesn't say. */
-export const taxFree = (one: Settlement): number =>
-  (one as { perDiem?: { taxFree: number } | null }).perDiem?.taxFree ?? 0;
 
 const day = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
 const dayYear = new Intl.DateTimeFormat("en-US", {
