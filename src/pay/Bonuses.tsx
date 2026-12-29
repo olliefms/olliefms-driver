@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { useEntries, useMe, useTitle } from "../context.js";
 import { can, whyNot } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
+import { days } from "../time.js";
 import { money } from "../ui/money.js";
 import {
   anyOf,
@@ -12,7 +13,6 @@ import {
   periodOf,
   type Running,
   rateOf,
-  readingOf,
   running,
   type Score,
   targetsOf,
@@ -72,7 +72,7 @@ export function BonusPage() {
 }
 
 function Progress({ one: { program, from, to, rules, result } }: { one: Running }) {
-  const { base, measured } = result;
+  const { base, cut } = result;
   const list = marks(result);
   const against = list.filter(({ excused }) => excused === null).length;
   const title = `${program.name}, ${periodOf({ from, to })}`;
@@ -85,6 +85,11 @@ function Progress({ one: { program, from, to, rules, result } }: { one: Running 
         <b>So far</b>
         <span className="amount">
           {money(result.soFar)}
+          {cut && (
+            <small>
+              For {cut.days} of {days(cut.of)}
+            </small>
+          )}
           {result.capped && <small>The most it pays</small>}
           {result.noTrips && <small>No trips yet</small>}
         </span>
@@ -93,25 +98,31 @@ function Progress({ one: { program, from, to, rules, result } }: { one: Running 
         <div className="row">
           <span>
             Base
-            <small>{rateOf(pays)}</small>
+            <small>{rateOf(pays, cut)}</small>
           </span>
           <span className="amount">{money(base?.amount ?? 0)}</span>
         </div>
       )}
-      {targetsOf(result).map(({ measure, hint, short, good, pays }, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a measure can be asked for twice, and none ever moves
-        <div key={i} className="row">
-          <span>
-            {nameOf(measure)}
-            <small>{hint}</small>
-          </span>
-          <span className={short ? "warn" : good ? "good" : ""}>
-            {readingOf(measure, measured)}
-            {short && <small className="warn">{short}</small>}
-            {pays !== undefined && <small>+{money(pays)}</small>}
-          </span>
-        </div>
-      ))}
+      {targetsOf(result, { from, to }).map(
+        ({ measure, hint, reading, short, since, clearOn, good, pays }, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a measure can be asked for twice, and none ever moves
+          <div key={i} className="row">
+            <span>
+              {nameOf(measure)}
+              <small>{hint}</small>
+              {since && since.length > 0 && since.length <= 3 && (
+                <small>{since.map((day) => dated(day)).join(", ")}</small>
+              )}
+            </span>
+            <span className={short ? "warn" : good ? "good" : ""}>
+              {reading}
+              {short && <small className="warn">{short}</small>}
+              {clearOn && <small>Clear {dated(clearOn)}</small>}
+              {pays !== undefined && <small>+{money(pays)}</small>}
+            </span>
+          </div>
+        ),
+      )}
       <Missing result={result} />
       {list.length > 0 && (
         <details>

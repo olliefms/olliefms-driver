@@ -400,13 +400,38 @@ test("a driver sees where they stand on their bonuses, and what counted against 
     to: "2027-01-25",
     result: { ...result, amount, soFar, event: { on: "anniversary", day: "2027-01-25", about: "1" } },
   });
+  const weekly = {
+    ...safe,
+    key: "week",
+    from: day(-3),
+    to: day(3),
+    program: { id: "p2", name: "Weekly safety", description: null, period: "pay_period" },
+    result: {
+      ...result,
+      amount: 0,
+      soFar: 0,
+      cut: { days: 3, of: 7 },
+      capped: true,
+      musts: [{ measure: "preventable_accidents", goal: 0, days: 90, met: false, clearOn: "2099-02-01" }],
+      base: null,
+      measured: [
+        {
+          ...measured,
+          measure: "preventable_accidents",
+          days: 90,
+          value: 1,
+          against: [{ ...item, tripNumber: null, place: null, late: null, recordId: "r1", excused: null }],
+        },
+      ],
+    },
+  };
   const decided = { ...period, id: "a1", programName: "Fuel", settledOn: null };
   // The server these tests run against is from before bonuses.
   await page.route(`${SERVER}/v1/drivers/${world.driver.id}/bonuses`, (route) =>
     route.fulfill({
       headers: { "access-control-allow-origin": "*" },
       json: {
-        current: [event("Anniversary", 150, 150), safe],
+        current: [event("Anniversary", 150, 150), safe, weekly],
         waiting: [
           event("Clean inspection", null, 0),
           {
@@ -440,6 +465,11 @@ test("a driver sees where they stand on their bonuses, and what counted against 
   await expect(page.getByRole("region", { name: "Coming up" })).toContainText(/AnniversaryJan 25.*\$150\.00/);
   await expect(page.getByRole("region", { name: "In review" })).toContainText(
     /Clean inspection.*PendingSafe and on timeQ3 2026\$500\.00/,
+  );
+  // By the week, and looking back further than it.
+  const week = page.getByRole("region", { name: /^Weekly safety, / });
+  await expect(week).toContainText(
+    /So far\$0\.00For 3 of 7 daysThe most it pays.*Preventable accidentsMax 0 in 90 days, or no bonus[A-Z][a-z]{2} \d+.*1MissedClear Feb 1, 2099/,
   );
   // What the driver can still do for it.
   await card.getByRole("link", { name: `POD needed ${number}` }).click();
