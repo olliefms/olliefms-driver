@@ -299,7 +299,8 @@ Send drivers the app's address. It takes them through three steps:
 - **Bonuses.** With a server that pays [bonuses](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/bonuses.md)
   (from [pull request 221](https://github.com/olliefms/olliefms-server/pull/221) on), Pay shows a driver where they stand on each bonus they are in, the
   stops and trips that counted against them, what the office excused, and what it decided, with its reasons. Drivers read a
-  bonus's name, description and reasons as the office typed them. Nothing shows for a driver without a bonus, or where `driver_pay` is off.
+  bonus's name, description and reasons as the office typed them. Where a target looks back over so many days, they see which record counts and the day they are clear again
+  (from [pull request 231](https://github.com/olliefms/olliefms-server/pull/231) on). Nothing shows for a driver without a bonus, or where `driver_pay` is off.
 - **Updating.** Update the server first, then the app. Open apps offer a reload.
 
 | What you see                                           | Likely cause                                                                                                                 |

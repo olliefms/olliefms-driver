@@ -2,10 +2,10 @@ import { OllieApiError, type OllieClient, type RequestOptions } from "@olliefms/
 import { useQuery } from "@tanstack/react-query";
 import { useApp, useMe } from "../context.js";
 import { can } from "../may.js";
-import { duration } from "../time.js";
+import { addDays, days as daysOf, duration } from "../time.js";
 import { money } from "../ui/money.js";
 import { call, QUICK } from "./calls.js";
-import { dated } from "./model.js";
+import { dated, inYear } from "./model.js";
 
 // The driver's bonuses, as the server keeps score of them.
 
@@ -22,10 +22,15 @@ export interface Item {
   place: string | null;
   /** Minutes late, or the hours that paperwork took: null while it isn't in. */
   late: number | null;
+  /** The safety record it is. */
+  recordId?: string | null;
   excused: string | null;
 }
+// Fields with a question mark are missing from a server that has bonuses but not these yet.
 export interface Measured {
   measure: string;
+  /** Counted over so many days, as its must is, instead of the period. */
+  days?: number | null;
   /** Null: nothing to measure yet. */
   value: number | null;
   good: number | null;
@@ -38,7 +43,14 @@ export interface Score {
   amount: number | null;
   soFar: number;
   waiting: { for: string; tripId?: string; tripNumber?: string; stopId?: string }[];
-  musts: { measure: string; goal: number; met: boolean }[];
+  musts: {
+    measure: string;
+    goal: number;
+    days?: number | null;
+    met: boolean;
+    /** The first day it is met again if nothing more happens. */
+    clearOn?: string | null;
+  }[];
   base: Part | null;
   extras: {
     measure: string;
@@ -47,6 +59,8 @@ export interface Score {
     next: { goal: number; basis: Basis; rate: number } | null;
   }[];
   measured: Measured[];
+  /** Only so many days of a pay period count, and set amounts are for their share. */
+  cut?: { days: number; of: number } | null;
   capped: boolean;
   noTrips: boolean;
   event: { on: string; day: string; about: string | null } | null;
@@ -148,8 +162,10 @@ const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const inUnit = (measure: string, n: number) => `${number.format(n)}${MEASURES[measure]?.unit ?? ""}`;
 export const goalOf = (measure: string, goal: number): string =>
   `${MEASURES[measure]?.most ? "Max" : "Goal"} ${inUnit(measure, goal)}`;
-export function readingOf(measure: string, all: Measured[]): string {
-  const one = all.find((m) => m.measure === measure);
+const measuredOf = (all: Measured[], measure: string, days: number | null = null) =>
+  all.find((one) => one.measure === measure && (one.days ?? null) === days);
+export function readingOf(measure: string, all: Measured[], days?: number | null): string {
+  const one = measuredOf(all, measure, days);
   if (!one || one.value === null) return "None yet";
   return `${inUnit(measure, one.value)}${one.of ? ` (${one.good} of ${one.of})` : ""}`;
 }
@@ -161,58 +177,93 @@ const fine = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 4,
 });
 const finest = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
-export function rateOf({ basis, rate }: { basis: Basis; rate: number }): string {
+export function rateOf({ basis, rate }: { basis: Basis; rate: number }, cut?: Score["cut"]): string {
   if (basis === "per_mile") return `${fine.format(rate)} a mile`;
-  return basis === "percent" ? `${finest.format(rate)}% of trip pay` : money(rate);
+  return basis === "percent"
+    ? `${finest.format(rate)}% of trip pay`
+    : money(cut ? cents((rate * cut.days) / cut.of) / 100 : rate);
 }
 
 export interface Target {
   measure: string;
   hint: string;
+  reading: string;
   /** Where it isn't reached: for good, or still possible. */
   short?: "Missed" | "Not yet";
+  /** For one that looks back over so many days: what was too much, and when it no longer counts. */
+  since?: string[];
+  clearOn?: string;
   good: boolean;
   pays?: number;
 }
 /** Every target of a bonus, with what it asks and how the driver stands on it. */
-export function targetsOf({ musts, extras }: Pick<Score, "musts" | "extras">): Target[] {
+export function targetsOf({
+  musts,
+  extras,
+  measured,
+  cut,
+}: Pick<Score, "musts" | "extras" | "measured" | "cut">): Target[] {
   // One must missed for good, and no extra pays any more.
   const lost = musts.some(({ measure, met }) => !met && forGood(measure));
   return [
-    ...musts.map(({ measure, goal, met }): Target => {
-      const short = met ? undefined : forGood(measure) ? "Missed" : "Not yet";
-      return { measure, hint: `${goalOf(measure, goal)}, or no bonus`, short, good: met };
-    }),
+    ...musts.map(
+      ({ measure, goal, days, met, clearOn }): Target => ({
+        measure,
+        hint: `${goalOf(measure, goal)}${days ? ` in ${daysOf(days)}` : ""}, or no bonus`,
+        reading: readingOf(measure, measured, days),
+        short: met ? undefined : forGood(measure) ? "Missed" : "Not yet",
+        good: met,
+        ...(clearOn && {
+          clearOn,
+          since: measuredOf(measured, measure, days)?.against.map(({ day }) => day),
+        }),
+      }),
+    ),
     ...extras.map(({ measure, goal, part, next }): Target => {
-      const rest = { measure, good: !!part, pays: part?.amount };
+      const rest = {
+        measure,
+        reading: readingOf(measure, measured),
+        good: !!part,
+        pays: part?.amount,
+      };
       // The better steps of such a count are past: what matters is the limit to stay under.
       if (forGood(measure)) {
         const hint = goalOf(measure, goal ?? next?.goal ?? 0);
         return { ...rest, hint, short: goal === null ? "Missed" : undefined };
       }
       if (!next) return { ...rest, hint: goal === null ? "" : goalOf(measure, goal) };
-      return { ...rest, hint: goalOf(measure, next.goal) + (lost ? "" : `: ${rateOf(next)}`) };
+      return { ...rest, hint: goalOf(measure, next.goal) + (lost ? "" : `: ${rateOf(next, cut)}`) };
     }),
   ];
 }
 
-/** "Q4 2026", "December 2026" or "2026", or the day of something that happened. */
-export function periodOf({ from, to }: Pick<Span, "from" | "to">): string {
-  if (from === to) return dated(from);
+const monthYear = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
+/** "Q4 2026", "December 2026" or "2026"; "Dec 20 to 26" for a pay period; or the day of something that happened. */
+export function periodOf({ from, to }: Pick<Span, "from" | "to">, now = new Date()): string {
+  if (from === to) return dated(from, now);
   const year = from.slice(0, 4);
   const [first, last] = [from, to].map((day) => Number(day.slice(5, 7))) as [number, number];
-  if (last - first === 11) return year;
-  if (last - first === 2) return `Q${last / 3} ${year}`;
-  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" }).format(
-    new Date(`${from}T00:00:00Z`),
-  );
+  // Whole months of one year, or else any days that a company pays by.
+  if (year === to.slice(0, 4) && from.endsWith("-01") && addDays(to, 1).endsWith("-01")) {
+    if (last === first) return monthYear.format(new Date(`${from}T00:00:00Z`));
+    if (last - first === 2 && last % 3 === 0) return `Q${last / 3} ${year}`;
+    if (last - first === 11) return year;
+  }
+  const end = dated(to, now);
+  return `${inYear(from)} to ${from.slice(0, 7) === to.slice(0, 7) ? end.slice(end.indexOf(" ") + 1) : end}`;
 }
 
 /** What counted against the driver, or would have without the office's excuse. */
-export const marks = ({ measured }: Score) =>
-  measured.flatMap((one) =>
-    [...one.against, ...one.excused].map((item) => ({ measure: one.measure, ...item })),
-  );
+export function marks({ measured }: Score) {
+  const seen = new Set<string>();
+  return measured
+    .flatMap((one) => [...one.against, ...one.excused].map((item) => ({ measure: one.measure, ...item })))
+    .filter(({ measure, recordId }) => {
+      // Two targets that look back over other days can count the same record.
+      const id = recordId && `${measure} ${recordId}`;
+      return !id || (!seen.has(id) && seen.add(id));
+    });
+}
 export function markOf({ measure, late, tripNumber, place }: ReturnType<typeof marks>[number]) {
   const how =
     measure === "on_time_percent"
