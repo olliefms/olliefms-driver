@@ -2,7 +2,7 @@ import { OllieApiError, type OllieClient, type RequestOptions } from "@olliefms/
 import { useQuery } from "@tanstack/react-query";
 import { useApp, useMe } from "../context.js";
 import { can } from "../may.js";
-import { addDays, days as daysOf, duration } from "../time.js";
+import { addDays, daysBetween, days as daysOf, duration } from "../time.js";
 import { money } from "../ui/money.js";
 import { call, QUICK } from "./calls.js";
 import { dated, inYear } from "./model.js";
@@ -122,7 +122,8 @@ export const anyOf = ({ current, waiting, decided }: Bonuses): boolean =>
 /** Those that are kept score of, apart from the ones that only have a day to come. */
 export const running = ({ current }: Bonuses) => current.filter(({ program }) => program.period !== "event");
 
-const cents = (n: number) => Math.round(n * 100);
+// Half a cent up, as the server rounds: 0.575 x 100 is 57.49999999999999 to a computer.
+const cents = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
 const sum = (list: Running[]) => list.reduce((n, { result }) => n + cents(result.soFar), 0) / 100;
 /** In one line: what is over and waits for the office, and what the driver has so far in what goes on. */
 export function inShort(all: Bonuses): string {
@@ -196,26 +197,26 @@ export interface Target {
   good: boolean;
   pays?: number;
 }
-/** Every target of a bonus, with what it asks and how the driver stands on it. */
-export function targetsOf({
-  musts,
-  extras,
-  measured,
-  cut,
-}: Pick<Score, "musts" | "extras" | "measured" | "cut">): Target[] {
+/** Every target of a bonus of a period, with what it asks and how the driver stands on it. */
+export function targetsOf(
+  { musts, extras, measured, cut }: Pick<Score, "musts" | "extras" | "measured" | "cut">,
+  { from, to }: Pick<Span, "from" | "to">,
+): Target[] {
+  // The server never looks back over less than the whole period, whatever the target says.
+  const period = daysBetween(from, to) + 1;
   // One must missed for good, and no extra pays any more.
   const lost = musts.some(({ measure, met }) => !met && forGood(measure));
   return [
     ...musts.map(
       ({ measure, goal, days, met, clearOn }): Target => ({
         measure,
-        hint: `${goalOf(measure, goal)}${days ? ` in ${daysOf(days)}` : ""}, or no bonus`,
+        hint: `${goalOf(measure, goal)}${days && days > period ? ` in ${daysOf(days)}` : ""}, or no bonus`,
         reading: readingOf(measure, measured, days),
         short: met ? undefined : forGood(measure) ? "Missed" : "Not yet",
         good: met,
         ...(clearOn && {
           clearOn,
-          since: measuredOf(measured, measure, days)?.against.map(({ day }) => day),
+          since: [...new Set(measuredOf(measured, measure, days)?.against.map(({ day }) => day))],
         }),
       }),
     ),

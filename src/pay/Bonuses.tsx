@@ -103,22 +103,26 @@ function Progress({ one: { program, from, to, rules, result } }: { one: Running 
           <span className="amount">{money(base?.amount ?? 0)}</span>
         </div>
       )}
-      {targetsOf(result).map(({ measure, hint, reading, short, since, clearOn, good, pays }, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a measure can be asked for twice, and none ever moves
-        <div key={i} className="row">
-          <span>
-            {nameOf(measure)}
-            <small>{hint}</small>
-            {since && since.length > 0 && <small>{since.map((day) => dated(day)).join(", ")}</small>}
-          </span>
-          <span className={short ? "warn" : good ? "good" : ""}>
-            {reading}
-            {short && <small className="warn">{short}</small>}
-            {clearOn && <small>Clear {dated(clearOn)}</small>}
-            {pays !== undefined && <small>+{money(pays)}</small>}
-          </span>
-        </div>
-      ))}
+      {targetsOf(result, { from, to }).map(
+        ({ measure, hint, reading, short, since, clearOn, good, pays }, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a measure can be asked for twice, and none ever moves
+          <div key={i} className="row">
+            <span>
+              {nameOf(measure)}
+              <small>{hint}</small>
+              {since && since.length > 0 && since.length <= 3 && (
+                <small>{since.map((day) => dated(day)).join(", ")}</small>
+              )}
+            </span>
+            <span className={short ? "warn" : good ? "good" : ""}>
+              {reading}
+              {short && <small className="warn">{short}</small>}
+              {clearOn && <small>Clear {dated(clearOn)}</small>}
+              {pays !== undefined && <small>+{money(pays)}</small>}
+            </span>
+          </div>
+        ),
+      )}
       <Missing result={result} />
       {list.length > 0 && (
         <details>

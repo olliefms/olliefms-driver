@@ -53,8 +53,15 @@ it("says in one line what is going on and what waits for the office", () => {
 
 const part = (amount: number) => ({ basis: "amount" as const, rate: amount, quantity: 1, amount });
 const step = (goal: number, rate: number) => ({ goal, basis: "amount" as const, rate });
+const quarter = { from: "2026-10-01", to: "2026-12-31" };
+const week = { from: "2026-12-20", to: "2026-12-26" };
 const brief = (score: Omit<Parameters<typeof targetsOf>[0], "measured">) =>
-  targetsOf({ ...score, measured: [] }).map(({ hint, short, good, pays }) => [hint, short, good, pays]);
+  targetsOf({ ...score, measured: [] }, quarter).map(({ hint, short, good, pays }) => [
+    hint,
+    short,
+    good,
+    pays,
+  ]);
 
 it("shows what an extra still offers, and what it paid at the best step", () => {
   const extra = { measure: "on_time_percent", goal: null, part: null, next: step(75, 100) };
@@ -143,7 +150,7 @@ it("says when a driver is clear again, each target by its own days", () => {
     { measure: "violations", goal: 0, days: 90, met: false, clearOn: "2027-02-01" },
     { measure: "violations", goal: 2, days: 365, met: true, clearOn: null },
   ];
-  expect(targetsOf({ musts, extras: [], measured })).toEqual([
+  expect(targetsOf({ musts, extras: [], measured }, week)).toEqual([
     {
       measure: "violations",
       hint: "Max 0 in 90 days, or no bonus",
@@ -155,16 +162,48 @@ it("says when a driver is clear again, each target by its own days", () => {
     },
     { measure: "violations", hint: "Max 2 in 365 days, or no bonus", reading: "2", good: true },
   ]);
-  // One record, however many targets count it.
-  expect(marks({ measured } as unknown as Parameters<typeof marks>[0])).toHaveLength(1);
+  // One record once, however many targets count it, and every other record too.
+  const other = [{ ...measured[0], against: [item, { ...item, recordId: "r2" }] }, measured[1]];
+  const listed = marks({ measured: other } as unknown as Parameters<typeof marks>[0]);
+  expect(listed.map(({ recordId }) => recordId)).toEqual(["r1", "r2"]);
+  // Two of one day are one date beside the target.
+  const both = other as typeof measured;
+  expect(targetsOf({ musts, extras: [], measured: both }, week)[0]?.since).toEqual(["2026-11-03"]);
+});
+
+it("names the days a target looks back only where they are more than the period", () => {
+  const must = (measure: string, days: number, met = true) => ({
+    measure,
+    goal: 0,
+    days,
+    met,
+    clearOn: null,
+  });
+  const hint = (days: number, span: typeof week) =>
+    targetsOf({ musts: [must("violations", days)], extras: [], measured: [] }, span)[0]?.hint;
+  // The server counts the whole quarter for both.
+  expect(hint(30, quarter)).toBe("Max 0, or no bonus");
+  expect(hint(90, quarter)).toBe("Max 0, or no bonus");
+  expect(hint(93, quarter)).toBe("Max 0 in 93 days, or no bonus");
+  expect(hint(14, week)).toBe("Max 0 in 14 days, or no bonus");
+  // Three days that count of a week: the server looks back five.
+  expect(hint(5, { from: "2026-12-24", to: "2026-12-26" })).toBe("Max 0 in 5 days, or no bonus");
+  const clean = { ...must("clean_inspections", 365, false), goal: 1 };
+  const [target] = targetsOf({ musts: [clean], extras: [], measured: [] }, week);
+  expect(target).toMatchObject({ hint: "Goal 1 in 365 days, or no bonus", short: "Not yet" });
+  expect(target?.clearOn).toBeUndefined();
 });
 
 it("gives a set amount for the part of a pay period that counts, and never cuts a rate", () => {
   const cut = { days: 3, of: 7 };
   expect(rateOf({ basis: "amount", rate: 70 }, cut)).toBe("$30.00");
+  // Rounded as the server does it.
+  expect(rateOf({ basis: "amount", rate: 1.15 }, { days: 7, of: 14 })).toBe("$0.58");
   expect(rateOf({ basis: "per_mile", rate: 0.05 }, cut)).toBe("$0.05 a mile");
   const extras = [{ measure: "on_time_percent", goal: null, part: null, next: step(95, 70) }];
-  expect(targetsOf({ musts: [], extras, measured: [], cut })[0]?.hint).toBe("Goal 95%: $30.00");
+  expect(
+    targetsOf({ musts: [], extras, measured: [], cut }, { from: "2026-12-24", to: "2026-12-26" })[0]?.hint,
+  ).toBe("Goal 95%: $30.00");
 });
 
 it("says what counted against the driver", () => {

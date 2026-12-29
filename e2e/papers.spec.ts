@@ -410,7 +410,8 @@ test("a driver sees where they stand on their bonuses, and what counted against 
       ...result,
       amount: 0,
       soFar: 0,
-      cut: null,
+      cut: { days: 3, of: 7 },
+      capped: true,
       musts: [{ measure: "preventable_accidents", goal: 0, days: 90, met: false, clearOn: "2099-02-01" }],
       base: null,
       measured: [
@@ -468,7 +469,7 @@ test("a driver sees where they stand on their bonuses, and what counted against 
   // By the week, and looking back further than it.
   const week = page.getByRole("region", { name: /^Weekly safety, / });
   await expect(week).toContainText(
-    /So far\$0\.00.*Preventable accidentsMax 0 in 90 days, or no bonus.*1MissedClear Feb 1, 2099/,
+    /So far\$0\.00For 3 of 7 daysThe most it pays.*Preventable accidentsMax 0 in 90 days, or no bonus[A-Z][a-z]{2} \d+.*1MissedClear Feb 1, 2099/,
   );
   // What the driver can still do for it.
   await card.getByRole("link", { name: `POD needed ${number}` }).click();
