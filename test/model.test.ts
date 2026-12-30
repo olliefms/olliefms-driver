@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Entry } from "../src/outbox.js";
-import { against, appointment, inOrder, mayRecord, withEntries } from "../src/trips/model.js";
+import { against, appointment, inOrder, lateBy, mayRecord, withEntries } from "../src/trips/model.js";
 import { stop, trip } from "./trips.js";
 
 const T = (hour: number) => new Date(Date.UTC(2026, 11, 23, hour)).toISOString();
@@ -39,10 +39,25 @@ it("lets a time be set in order, and changed until a later stop is reached", () 
 
 it("judges a time against the whole window", () => {
   const window = stop("a", { appointmentStart: T(14), appointmentEnd: T(16) });
-  expect(against(window, T(13))).toEqual({ says: "1h early", tone: "good" });
-  expect(against(window, T(15))).toEqual({ says: "On time", tone: "good" });
-  expect(against(window, T(17))).toEqual({ says: "1h late", tone: "watch" });
-  expect(against(stop("a"), T(1))).toBeUndefined();
+  expect(against(window, T(13), null)).toEqual({ says: "1h early", tone: "good" });
+  expect(against(window, T(15), null)).toEqual({ says: "On time", tone: "good" });
+  expect(against(window, T(17), 60)).toEqual({ says: "1h late", tone: "watch" });
+  expect(against(stop("a"), T(1), null)).toBeUndefined();
+});
+
+it("says late only where the server does", () => {
+  const window = stop("a", { appointmentStart: T(14), appointmentEnd: T(16) });
+  const past = { says: "1h after", tone: "plain" };
+  expect(against(window, T(17), 0)).toEqual(past);
+  expect(against(window, T(17), null)).toEqual(past);
+  expect(lateBy(stop("a", { runningLateMinutes: 9 }))).toBe(9);
+  expect(lateBy(stop("a", { actualArrival: T(17), lateMinutes: 0, runningLateMinutes: 9 }))).toBe(0);
+  // What the server said of another time doesn't hold for one that waits to be sent.
+  const was = trip([stop("a", { eta: T(20), runningLateMinutes: 240 })]);
+  const delay = { trip: "t", stop: "a", what: { kind: "delay", eta: T(17) } } as unknown as Entry;
+  expect(withEntries(was, [delay]).stops?.map(lateBy)).toEqual([null]);
+  const there = trip([stop("a", { actualArrival: T(20), lateMinutes: 240 })]);
+  expect(withEntries(there, [entry("a", "actualArrival", T(17))]).stops?.map(lateBy)).toEqual([null]);
 });
 
 it("writes a window on the stop's own clock", () => {

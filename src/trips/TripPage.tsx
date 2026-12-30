@@ -16,6 +16,7 @@ import {
   endsTrip,
   isUnderWay,
   kindOf,
+  lateBy,
   milesOf,
   numberOf,
   routeName,
@@ -178,7 +179,7 @@ function Ahead({ trip, stop }: { trip: Trip; stop: Stop }) {
   const stops = running(trip);
   const at = `/trips/${trip.id}/stops/${stop.id}`;
   const reached = stop.actualArrival ?? stop.eta;
-  const judged = reached ? against(stop, reached) : undefined;
+  const judged = reached ? against(stop, reached, lateBy(stop)) : undefined;
   const contacts = stop.facility?.contacts ?? [];
   const hazards = useTips(trip)
     ?.filter(({ stopIds }) => stopIds.includes(stop.id))

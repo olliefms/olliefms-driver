@@ -82,12 +82,26 @@ export function appointment(
 export const appointmentName = (stop: Stop): string =>
   stop.appointmentKind === "fcfs" ? "First come" : "Appointment";
 
-/** "20 min early", against the end of the appointment. */
-export function against(stop: Stop, at: string): { says: string; tone: Tone } | undefined {
+/** What the server makes of a stop's arrival, or of its ETA before that: minutes late, or not known here. */
+export const lateBy = (stop: Stop): number | null =>
+  stop.actualArrival ? stop.lateMinutes : stop.runningLateMinutes;
+
+/**
+ * "20 min early", against the end of the appointment. Only the server says late: a customer can allow some
+ * time past the appointment, which a driver isn't told. Without its word this gives the bare difference.
+ */
+export function against(
+  stop: Stop,
+  at: string,
+  late: number | null,
+): { says: string; tone: Tone } | undefined {
   const by = due(stop);
   if (!by) return undefined;
-  const late = Math.round((Date.parse(at) - Date.parse(by)) / MINUTE);
-  if (late > 0) return { says: `${duration(late)} late`, tone: "watch" };
+  const past = Math.round((Date.parse(at) - Date.parse(by)) / MINUTE);
+  if (past > 0)
+    return late
+      ? { says: `${duration(late)} late`, tone: "watch" }
+      : { says: `${duration(past)} after`, tone: "plain" };
   // Inside a window, early only means that it is waiting for nothing.
   if (stop.appointmentStart && Date.parse(at) >= Date.parse(stop.appointmentStart))
     return { says: "On time", tone: "good" };
@@ -125,9 +139,10 @@ export function withEntries(trip: Trip, entries: Entry[]): Trip {
       if (id !== stop.id) continue;
       if (what.kind !== "time" && what.kind !== "delay") continue;
       const to = what.kind === "delay" ? null : undone ? what.was : what.to;
-      if (what.kind === "delay") next = what.eta ? { ...next, eta: what.eta, etaOpensAt: null } : next;
+      if (what.kind === "delay")
+        next = what.eta ? { ...next, eta: what.eta, etaOpensAt: null, runningLateMinutes: null } : next;
       else if (what.field === "actualArrival")
-        next = { ...next, actualArrival: to, arrivalSource: to ? "manual" : null };
+        next = { ...next, actualArrival: to, arrivalSource: to ? "manual" : null, lateMinutes: null };
       else next = { ...next, actualDeparture: to, departureSource: to ? "manual" : null };
     }
     return next;
