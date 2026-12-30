@@ -3,7 +3,7 @@ import type { Stop } from "./model.js";
 
 type Facility = NonNullable<Stop["facility"]>;
 
-export const streetOf = ({ address }: Facility): string =>
+export const streetOf = ({ address }: Pick<Facility, "address">): string =>
   [
     address.line1,
     address.line2,

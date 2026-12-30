@@ -256,7 +256,9 @@ Send drivers the app's address. It takes them through three steps:
   without it. Any other refused report can be changed and signed again. A defect marked "Gone" stays open until the office closes it, and is named in the report's notes. The last 25
   reports the driver signed open without signal; their photos and the PDF need a connection.
 - **Permit book.** The app keeps every page of it on the phone, so it opens without
-  signal at a roadside inspection. That can include the driver's own papers. The pages
+  signal at a roadside inspection. That can include the driver's own papers. For a truck
+  [leased to a carrier](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/leases.md), it also shows the carrier and the lease's papers
+  (from [pull request 246](https://github.com/olliefms/olliefms-server/pull/246) on). The pages
   go when the driver signs out or the paper leaves the book.
 - **License and medical card.** The driver sees what the office has on file and when it runs
   out, but not the license number, and the page isn't kept on the phone. Reminders are, with the other alerts, until sign-out. A reminder on the

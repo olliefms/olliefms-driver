@@ -5,6 +5,7 @@ import { useApp, useEntries, useMe } from "../context.js";
 import { can } from "../may.js";
 import { HOUR, MINUTE } from "../time.js";
 import { useTrips } from "../trips/queries.js";
+import type { Book } from "./book.js";
 import { missing, withWaiting } from "./model.js";
 
 /** The truck the driver is in, with what is still to be sent already done to it. */
@@ -37,6 +38,6 @@ export function useBook(me: Me) {
     enabled: can(me, "me.permitBook"),
     staleTime: 10 * MINUTE,
     refetchInterval: HOUR,
-    queryFn: () => client.me.permitBook(),
+    queryFn: (): Promise<Book> => client.me.permitBook(),
   });
 }

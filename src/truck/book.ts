@@ -4,9 +4,28 @@ import type { Me } from "../auth/session.js";
 import { useClosed } from "../closed.js";
 import { useApp, useOnline } from "../context.js";
 import { store } from "../db.js";
+import type { Stop } from "../trips/model.js";
 import { useBook } from "./queries.js";
 
-export type Book = Result<"me.permitBook">;
+type Papers = Result<"me.permitBook">["items"][number]["documents"];
+type Address = NonNullable<Stop["facility"]>["address"];
+/** The carrier under whose authority the truck runs. */
+export interface Lease {
+  number: string | null;
+  startsOn: string;
+  endsOn: string | null;
+  carrier: {
+    name: string;
+    legalName: string | null;
+    mcNumber: string | null;
+    dotNumber: string | null;
+    address: Address | null;
+    phone: string | null;
+  };
+  documents: Papers;
+}
+/** A server from before leases, and a book kept from one, say nothing of them. */
+export type Book = Result<"me.permitBook"> & { lease?: Lease | null };
 interface Page {
   data: ArrayBuffer;
   type: string;
@@ -32,7 +51,7 @@ export async function readPage(client: OllieClient, document: string, page: numb
 export async function keepPages(client: OllieClient, book: Book, on: () => boolean, same: () => boolean) {
   const still = () => on() && same();
   const wanted = new Map(
-    book.items.flatMap(({ documents }) =>
+    [...(book.lease ? [book.lease] : []), ...book.items].flatMap(({ documents }) =>
       documents.flatMap(({ id, pages }) =>
         Array.from({ length: pages }, (_, i) => [keyOf(id, i + 1), [id, i + 1]] as const),
       ),

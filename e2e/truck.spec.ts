@@ -130,6 +130,59 @@ test("the permit book opens without signal, pages and all, and goes with the sig
   await expect(async () => expect(await pages()).toBe(0)).toPass(SOON);
 });
 
+test("the lease and its carrier are in the permit book, also without signal", async ({ page, context }) => {
+  const world = await driverInTruck();
+  // The server these tests run against is from before leases.
+  const lease = {
+    id: "l",
+    number: "L-204",
+    startsOn: "2026-01-01",
+    endsOn: "2099-03-31",
+    carrier: {
+      id: "c",
+      name: "Ridge",
+      legalName: "Ridge Carriers LLC",
+      mcNumber: "123456",
+      dotNumber: "7654321",
+      scac: null,
+      address: { line1: "10 Main St", line2: null, city: "Memphis", state: "TN", postalCode: "38103" },
+      phone: "901-555-0142",
+      email: null,
+    },
+    documents: [{ id: "paper", type: "lease_statement", pages: 1 }],
+  };
+  const holder = { kind: "truck", id: world.truck.id, label: "Truck 12" };
+  const missing = [{ kind: "lease", type: "lease_statement", label: "Lease, or statement of lease", holder }];
+  await page.route(`${SERVER}/v1/me/permit-book`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), lease, missing } });
+  });
+  const read = page.waitForResponse(/permit-book\/documents\/paper\/pages\/1$/);
+  await page.route(/permit-book\/documents\/paper\/pages\/1$/, (route) =>
+    route.fulfill({
+      path: "public/icon-512.png",
+      contentType: "image/png",
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
+  await signIn(page, world.username);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await (await read).finished();
+  await page.waitForTimeout(3_500);
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByRole("link", { name: /^Truck 12/ }).click();
+  await page.getByRole("link", { name: /Permit book/ }).click();
+  await expect(page.getByText("Not on file: Lease, or statement of lease, Truck 12")).toBeVisible();
+  await expect(page.getByText("Nothing in it yet.")).toBeHidden();
+  const row = page.getByRole("link", { name: /^Leased to Ridge Carriers LLC/ });
+  await expect(row).toContainText("USDOT 7654321, MC 123456");
+  await row.click();
+  await expect(page.getByLabel("Details")).toContainText("10 Main St, Memphis, TN 38103");
+  await expect(page.getByRole("link", { name: "901-555-0142" })).toHaveAttribute("href", "tel:9015550142");
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+});
+
 test("a trailer reported unsafe doesn't keep the other one on the truck", async ({ page }) => {
   const world = await driverInTruck();
   await office("PUT", `trucks/${world.truck.id}/trailers`, {

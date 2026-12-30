@@ -1,18 +1,23 @@
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useApp, useMe, useTitle } from "../context.js";
 import { PageView } from "../scan/PaperPage.js";
 import { Back, Plain } from "../shell/Shell.js";
-import { type Book, readPage } from "./book.js";
+import { streetOf } from "../trips/Site.js";
+import { dial } from "../ui/phone.js";
+import { type Book, type Lease, readPage } from "./book.js";
 import { dayWords } from "./model.js";
 import { useBook } from "./queries.js";
 
 type Item = Book["items"][number];
+const carrierName = ({ carrier }: Lease) => carrier.legalName ?? carrier.name;
 const holderOf = ({ holder }: Item) => (holder.kind === "company" ? undefined : holder.label);
 
 export function PermitBook() {
   useTitle("Permit book");
   const { data, error } = useBook(useMe());
   if (!data) return error ? <Plain title="Can't open the permit book">{<p>{error.message}</p>}</Plain> : null;
+  const { lease } = data;
   return (
     <>
       <Back to="/truck" />
@@ -24,7 +29,23 @@ export function PermitBook() {
         </p>
       ))}
       <section className="card list" aria-label="Papers">
-        {data.items.length === 0 && <p>Nothing in it yet.</p>}
+        {lease && (
+          <Link className="row" to="/truck/permits/lease">
+            <span>
+              <b>Leased to {carrierName(lease)}</b>
+              <small>
+                {[
+                  lease.carrier.dotNumber && `USDOT ${lease.carrier.dotNumber}`,
+                  lease.carrier.mcNumber && `MC ${lease.carrier.mcNumber}`,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </small>
+            </span>
+            {lease.endsOn && <span>To {dayWords(lease.endsOn)}</span>}
+          </Link>
+        )}
+        {data.items.length === 0 && !lease && <p>Nothing in it yet.</p>}
         {data.items.map((item) => (
           <Link key={item.id} className="row" to={`/truck/permits/${item.id}`}>
             <span>
@@ -41,34 +62,71 @@ export function PermitBook() {
 
 export function PermitPage() {
   const { permit: id } = useParams();
-  const { client } = useApp().session;
   const { data, error } = useBook(useMe());
   const item = data?.items.find((one) => one.id === id);
   useTitle(item?.label ?? "Permit book");
   if (!data) return error ? <Plain title="Can't open this paper">{<p>{error.message}</p>}</Plain> : null;
   if (!item) return <Plain title="This paper is no longer in the book" />;
-  const facts = [
-    ["For", holderOf(item)],
-    ["Number", item.number],
-    ["From", item.issuer],
-    ["States", item.jurisdictions.join(", ")],
-    ["Starts", item.validFrom && dayWords(item.validFrom)],
-    ["Ends", item.expiresOn && dayWords(item.expiresOn)],
-  ].filter(([, value]) => value);
-  const pages = item.documents.flatMap((one) =>
+  return (
+    <Paper
+      title={item.label}
+      facts={[
+        ["For", holderOf(item)],
+        ["Number", item.number],
+        ["From", item.issuer],
+        ["States", item.jurisdictions.join(", ")],
+        ["Starts", item.validFrom && dayWords(item.validFrom)],
+        ["Ends", item.expiresOn && dayWords(item.expiresOn)],
+      ]}
+      documents={item.documents}
+    />
+  );
+}
+
+export function LeasePage() {
+  const { data, error } = useBook(useMe());
+  useTitle("Lease");
+  if (!data) return error ? <Plain title="Can't open the lease">{<p>{error.message}</p>}</Plain> : null;
+  if (!data.lease) return <Plain title="This truck isn't leased to a carrier" />;
+  const { carrier, number, startsOn, endsOn, documents } = data.lease;
+  return (
+    <Paper
+      title="Lease"
+      facts={[
+        ["Carrier", carrierName(data.lease)],
+        ["USDOT", carrier.dotNumber],
+        ["MC", carrier.mcNumber],
+        ["Address", carrier.address && streetOf({ address: carrier.address })],
+        ["Phone", carrier.phone && <a href={dial(carrier.phone)}>{carrier.phone}</a>],
+        ["Lease number", number],
+        ["Starts", dayWords(startsOn)],
+        ["Ends", endsOn && dayWords(endsOn)],
+      ]}
+      documents={documents}
+    />
+  );
+}
+
+/** One paper of the book: what it says, and its pages. */
+function Paper(props: { title: string; facts: [string, ReactNode][]; documents: Item["documents"] }) {
+  const { client } = useApp().session;
+  const pages = props.documents.flatMap((one) =>
     Array.from({ length: one.pages }, (_, i) => ({ document: one.id, number: i + 1 })),
   );
   return (
     <>
       <Back to="/truck/permits" />
-      <h1>{item.label}</h1>
+      <h1>{props.title}</h1>
       <section className="card list" aria-label="Details">
-        {facts.map(([name, value]) => (
-          <div key={name} className="row">
-            <b>{name}</b>
-            <span>{value}</span>
-          </div>
-        ))}
+        {props.facts.map(
+          ([name, value]) =>
+            value && (
+              <div key={name} className="row">
+                <b>{name}</b>
+                <span>{value}</span>
+              </div>
+            ),
+        )}
       </section>
       {pages.length === 0 && <p className="dim">No scan on file.</p>}
       {pages.map(({ document, number }, i) => (
