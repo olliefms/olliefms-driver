@@ -116,14 +116,18 @@ function Planned({ plan, trip, at }: { plan: Plan; trip: Trip; at: number }) {
       {!isFresh({ at }, now) && <p className="warn">As of {when(at, undefined, now)}.</p>}
       {moved && <p className="warn">Truck moved since. Update your hours.</p>}
       <div className="row">
-        <b className={plan.verdict === "on_time" ? "good" : "warn"}>{VERDICT[plan.verdict]}</b>
+        {/* "On time" beside a time after the appointment would tell of what the customer allows. */}
+        {!(plan.verdict === "on_time" && ahead.some(({ after }) => after > 0)) && (
+          <b className={plan.verdict === "on_time" ? "good" : "warn"}>{VERDICT[plan.verdict]}</b>
+        )}
         {plan.leaveBy && <span>Leave by {when(plan.leaveBy, undefined, now)}</span>}
       </div>
-      {ahead.map(({ name, from, to, late, timezone }) => (
+      {ahead.map(({ name, from, to, late, after, timezone }) => (
         <div key={`${name} ${from}`} className="row">
           <span>
             <b>{name}</b>
             {late > 0 && <small className="warn">{duration(late)} late</small>}
+            {!late && after > 0 && <small>{duration(after)} after</small>}
           </span>
           <span>
             {when(from, timezone, now)}

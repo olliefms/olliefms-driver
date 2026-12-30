@@ -134,3 +134,43 @@ test("a rest that was broken by driving is said to be, until it is entered right
   await expect(page.getByRole("link", { name: /^Hours.*Estimated/ })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
+
+test("a stop that may be reached after its appointment is neither late nor on time", async ({ page }) => {
+  const world = await driverWithTrip();
+  const first = (await world.read()).stops[0];
+  const eta = new Date(Date.parse(first.appointmentStart) + 45 * 60_000).toISOString();
+  await office("PATCH", `trips/${world.trip.id}/stops/${first.id}`, { eta });
+  await office("POST", "hos/hours", {
+    driverId: world.driver.id,
+    status: "on_duty",
+    asOf: at(0),
+    driveMinutes: 600,
+    windowMinutes: 700,
+    cycleMinutes: 2_000,
+  });
+  // The server these tests run against is from before a customer could allow it.
+  await page.route(
+    (url) => url.pathname === "/v1/trips",
+    async (route) => {
+      const response = await route.fetch();
+      const { items, ...rest } = await response.json();
+      for (const { stops } of items) for (const stop of stops) stop.runningLateMinutes = null;
+      await route.fulfill({ response, json: { ...rest, items } });
+    },
+  );
+  await page.route(/\/hours-plan/, async (route) => {
+    const response = await route.fetch();
+    const plan = await response.json();
+    for (const stop of plan.stops) stop.lateMinutes = 0;
+    plan.stops[0].arriveAt = eta;
+    await route.fulfill({ response, json: { ...plan, verdict: "on_time" } });
+  });
+  await signIn(page, world.username);
+  const ahead = page.getByLabel("The stop ahead");
+  await expect(ahead).toContainText("45 min after");
+  await expect(ahead).not.toContainText(/late|on time/i);
+  await page.getByRole("link", { name: /^Hours/ }).click();
+  const plan = page.getByRole("region", { name: /^Plan for trip/ });
+  await expect(plan).toContainText("45 min after", SOON);
+  await expect(plan.getByText(/^(On time|Late)$/)).toBeHidden();
+});

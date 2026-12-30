@@ -1,6 +1,7 @@
 import type { Result } from "@olliefms/sdk";
 import type { Entry, What } from "../outbox.js";
 import { MINUTE } from "../time.js";
+import { pastDue } from "../trips/model.js";
 
 export type Left = Result<"hos.available">["items"][number];
 export type Plan = Result<"trips.hoursPlan">;
@@ -100,18 +101,21 @@ const RESTS: Partial<Record<Plan["events"][number]["type"], string>> = {
   restart: "34 h restart",
   recap: "Wait for cycle hours",
 };
-/** The breaks, rests and stops ahead in a plan, in the order they come. A stop's time is on the stop's own clock. */
+/** The breaks, rests and stops ahead in a plan, in the order they come. One can be after its appointment and not late. A stop's time is on the stop's own clock. */
 export function aheadOf({ events, stops }: Plan, zones: { id: string; timezone: string }[]) {
   const rests = events.flatMap(({ type, from, to }) => {
     const name = RESTS[type];
-    return name ? [{ name, from, to, late: 0, timezone: undefined }] : [];
+    return name ? [{ name, from, to, late: 0, after: 0, timezone: undefined }] : [];
   });
-  const reached = stops.map(({ name, arriveAt, lateMinutes, tripStopId }) => ({
-    name: name ?? "Stop",
-    from: arriveAt,
-    to: null,
-    late: lateMinutes,
-    timezone: zones.find(({ id }) => id === tripStopId)?.timezone,
-  }));
+  const reached = stops.map(
+    ({ name, arriveAt, lateMinutes, tripStopId, appointmentStart, appointmentEnd }) => ({
+      name: name ?? "Stop",
+      from: arriveAt,
+      to: null,
+      late: lateMinutes,
+      after: pastDue({ appointmentStart, appointmentEnd }, arriveAt) ?? 0,
+      timezone: zones.find(({ id }) => id === tripStopId)?.timezone,
+    }),
+  );
   return [...rests, ...reached].sort((a, b) => Date.parse(a.from) - Date.parse(b.from));
 }

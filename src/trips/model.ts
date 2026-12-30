@@ -65,7 +65,14 @@ export function numberOf(stop: Stop): string | undefined {
   return `${name} # ${stop.reference}`;
 }
 
-const due = (stop: Stop): string | null => stop.appointmentEnd ?? stop.appointmentStart;
+/** Minutes past the end of the appointment, less than 0 before it. */
+export function pastDue(
+  { appointmentStart, appointmentEnd }: { appointmentStart?: string | null; appointmentEnd?: string | null },
+  at: string,
+): number | undefined {
+  const due = appointmentEnd ?? appointmentStart;
+  return due ? Math.round((Date.parse(at) - Date.parse(due)) / MINUTE) : undefined;
+}
 
 /** "8:00 am", or "8:00 am to 10:00 am", with the day unless it is today. */
 export function appointment(
@@ -95,18 +102,16 @@ export function against(
   at: string,
   late: number | null,
 ): { says: string; tone: Tone } | undefined {
-  const by = due(stop);
-  if (!by) return undefined;
-  const past = Math.round((Date.parse(at) - Date.parse(by)) / MINUTE);
+  const past = pastDue(stop, at);
+  if (past === undefined) return undefined;
   if (past > 0)
     return late
       ? { says: `${duration(late)} late`, tone: "watch" }
       : { says: `${duration(past)} after`, tone: "plain" };
   // Inside a window, early only means that it is waiting for nothing.
-  if (stop.appointmentStart && Date.parse(at) >= Date.parse(stop.appointmentStart))
-    return { says: "On time", tone: "good" };
-  const early = Math.round((Date.parse(stop.appointmentStart ?? by) - Date.parse(at)) / MINUTE);
-  return { says: early ? `${duration(early)} early` : "On time", tone: "good" };
+  const early = -(pastDue({ appointmentStart: stop.appointmentStart ?? stop.appointmentEnd }, at) ?? 0);
+  if (early <= 0) return { says: "On time", tone: "good" };
+  return { says: `${duration(early)} early`, tone: "good" };
 }
 
 /** What could go wrong at a stop still ahead. */
