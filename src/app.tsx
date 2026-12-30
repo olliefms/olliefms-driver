@@ -51,7 +51,7 @@ import { Home, TripPage } from "./trips/TripPage.js";
 import { useKeptBook } from "./truck/book.js";
 import { DefectForm } from "./truck/DefectForm.js";
 import { HookPage } from "./truck/HookPage.js";
-import { PermitBook, PermitPage } from "./truck/PermitBook.js";
+import { LeasePage, PermitBook, PermitPage } from "./truck/PermitBook.js";
 import { TruckPage } from "./truck/TruckPage.js";
 
 const overBecause = (e: unknown) =>
@@ -169,6 +169,7 @@ function SignedIn({ me, about }: { me: Me; about: boolean }) {
           <Route path="/truck/inspections" element={<Reports />} />
           <Route path="/truck/inspections/:report" element={<ReportPage />} />
           <Route path="/truck/permits" element={<PermitBook />} />
+          <Route path="/truck/permits/lease" element={<LeasePage />} />
           <Route path="/truck/permits/:permit" element={<PermitPage />} />
           <Route path="/hours" element={<HoursPage />} />
           <Route path="/hours/enter" element={<EnterHours />} />
