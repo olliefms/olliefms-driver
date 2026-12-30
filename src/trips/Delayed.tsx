@@ -55,7 +55,7 @@ function Form({ trip, stop, at }: { trip: Trip; stop: Stop | undefined; at: Stop
   const [eta, setEta] = useState(first);
   useUnsaved(!!reason || !!notes || eta !== first);
   const iso = new Date(eta).toISOString();
-  const judged = stop && against(stop, iso);
+  const judged = stop && against(stop, iso, null);
   return (
     <form
       onSubmit={(e) => {

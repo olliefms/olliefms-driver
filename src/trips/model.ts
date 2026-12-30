@@ -65,7 +65,14 @@ export function numberOf(stop: Stop): string | undefined {
   return `${name} # ${stop.reference}`;
 }
 
-const due = (stop: Stop): string | null => stop.appointmentEnd ?? stop.appointmentStart;
+/** Minutes past the end of the appointment, less than 0 before it. */
+export function pastDue(
+  { appointmentStart, appointmentEnd }: { appointmentStart?: string | null; appointmentEnd?: string | null },
+  at: string,
+): number | undefined {
+  const due = appointmentEnd ?? appointmentStart;
+  return due ? Math.round((Date.parse(at) - Date.parse(due)) / MINUTE) : undefined;
+}
 
 /** "8:00 am", or "8:00 am to 10:00 am", with the day unless it is today. */
 export function appointment(
@@ -82,17 +89,29 @@ export function appointment(
 export const appointmentName = (stop: Stop): string =>
   stop.appointmentKind === "fcfs" ? "First come" : "Appointment";
 
-/** "20 min early", against the end of the appointment. */
-export function against(stop: Stop, at: string): { says: string; tone: Tone } | undefined {
-  const by = due(stop);
-  if (!by) return undefined;
-  const late = Math.round((Date.parse(at) - Date.parse(by)) / MINUTE);
-  if (late > 0) return { says: `${duration(late)} late`, tone: "watch" };
+/** What the server makes of a stop's arrival, or of its ETA before that: minutes late, or not known here. */
+export const lateBy = (stop: Stop): number | null =>
+  stop.actualArrival ? stop.lateMinutes : stop.runningLateMinutes;
+
+/**
+ * "20 min early", against the end of the appointment. Only the server says late: a customer can allow some
+ * time past the appointment, which a driver isn't told. Without its word this gives the bare difference.
+ */
+export function against(
+  stop: Stop,
+  at: string,
+  late: number | null,
+): { says: string; tone: Tone } | undefined {
+  const past = pastDue(stop, at);
+  if (past === undefined) return undefined;
+  if (past > 0)
+    return late
+      ? { says: `${duration(late)} late`, tone: "watch" }
+      : { says: `${duration(past)} after`, tone: "plain" };
   // Inside a window, early only means that it is waiting for nothing.
-  if (stop.appointmentStart && Date.parse(at) >= Date.parse(stop.appointmentStart))
-    return { says: "On time", tone: "good" };
-  const early = Math.round((Date.parse(stop.appointmentStart ?? by) - Date.parse(at)) / MINUTE);
-  return { says: early ? `${duration(early)} early` : "On time", tone: "good" };
+  const early = -(pastDue({ appointmentStart: stop.appointmentStart ?? stop.appointmentEnd }, at) ?? 0);
+  if (early <= 0) return { says: "On time", tone: "good" };
+  return { says: `${duration(early)} early`, tone: "good" };
 }
 
 /** What could go wrong at a stop still ahead. */
@@ -125,9 +144,10 @@ export function withEntries(trip: Trip, entries: Entry[]): Trip {
       if (id !== stop.id) continue;
       if (what.kind !== "time" && what.kind !== "delay") continue;
       const to = what.kind === "delay" ? null : undone ? what.was : what.to;
-      if (what.kind === "delay") next = what.eta ? { ...next, eta: what.eta, etaOpensAt: null } : next;
+      if (what.kind === "delay")
+        next = what.eta ? { ...next, eta: what.eta, etaOpensAt: null, runningLateMinutes: null } : next;
       else if (what.field === "actualArrival")
-        next = { ...next, actualArrival: to, arrivalSource: to ? "manual" : null };
+        next = { ...next, actualArrival: to, arrivalSource: to ? "manual" : null, lateMinutes: null };
       else next = { ...next, actualDeparture: to, departureSource: to ? "manual" : null };
     }
     return next;

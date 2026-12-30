@@ -96,6 +96,9 @@ it("puts a plan's rests and stops in the order they come, and leaves the driving
   const ahead = aheadOf({ events, stops } as unknown as Plan, [{ id: "s", timezone: "America/Chicago" }]);
   expect(ahead.map(({ name }) => name)).toEqual(["30 min break", "Halden", "10 h rest"]);
   expect(ahead[1]).toMatchObject({ late: 5, timezone: "America/Chicago" });
+  const booked = { ...stops[0], lateMinutes: 0, appointmentStart: hour(13), appointmentEnd: null };
+  const [, allowed] = aheadOf({ events, stops: [booked] } as unknown as Plan, []);
+  expect(allowed).toMatchObject({ late: 0, after: 60 });
 });
 
 const saved = { ...typed, id: "h", driverId: "d", breakMinutes: null, restingSince: null };

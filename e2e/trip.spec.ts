@@ -152,6 +152,7 @@ test("a delay reaches dispatch with its reason and new ETA", async ({ page }) =>
   await page.getByRole("link", { name: "Delayed" }).click();
   await page.getByRole("radio", { name: "Weather" }).check();
   await page.getByRole("button", { name: "+1 h" }).click();
+  await expect(page.getByLabel("New ETA")).toContainText(/\dh.* after/);
   await page.getByLabel("Note").fill("Ice on 65");
   await page.getByRole("button", { name: "Send to dispatch" }).click();
   await expect(page.getByText("ETA", { exact: true })).toBeVisible();
@@ -159,6 +160,8 @@ test("a delay reaches dispatch with its reason and new ETA", async ({ page }) =>
     .poll(async () => (await office("GET", `check-calls?tripId=${world.trip.id}`)).items[0])
     .toMatchObject({ status: "delayed", delayReason: "weather", notes: "Ice on 65" });
   expect((await world.read()).stops[0].eta).toBeTruthy();
+  // Late is the server's word.
+  await expect(page.getByLabel("The stop ahead")).toContainText(/\dh.* late/);
 });
 
 test("an added and a moved stop show old beside new until the driver has read them", async ({ page }) => {
