@@ -1,9 +1,26 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { driverInTruck, office, signIn } from "./people.js";
 import { SERVER, TOKEN_FILE } from "./setup.js";
 
 const SOON = { timeout: 15_000 };
+
+/** How many pages of the permit book the phone holds. */
+const pagesKept = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const opening = indexedDB.open("olliefms-driver");
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const asked = opening.result.transaction("book").objectStore("book").count();
+          asked.onsuccess = () => {
+            opening.result.close();
+            resolve(asked.result);
+          };
+        };
+      }),
+  );
 
 test("trailers are dropped and hooked without signal, and one nobody knows is added", async ({
   page,
@@ -95,21 +112,7 @@ test("the permit book opens without signal, pages and all, and goes with the sig
   expect(filed.ok, await filed.text()).toBe(true);
   await signIn(page, world.username);
   await page.evaluate(() => navigator.serviceWorker.ready);
-  const pages = () =>
-    page.evaluate(
-      () =>
-        new Promise<number>((resolve, reject) => {
-          const opening = indexedDB.open("olliefms-driver");
-          opening.onerror = () => reject(opening.error);
-          opening.onsuccess = () => {
-            const asked = opening.result.transaction("book").objectStore("book").count();
-            asked.onsuccess = () => {
-              opening.result.close();
-              resolve(asked.result);
-            };
-          };
-        }),
-    );
+  const pages = () => pagesKept(page);
   await expect.poll(pages, SOON).toBe(1);
   await page.waitForTimeout(3_500);
   // Read again and cut off, which must not cost what is kept.
@@ -149,16 +152,35 @@ test("the lease and its carrier are in the permit book, also without signal", as
       phone: "901-555-0142",
       email: null,
     },
-    documents: [{ id: "paper", type: "lease_statement", pages: 1 }],
+    // As the server has them, the agreement filed first.
+    documents: [
+      { id: "agreement", type: "lease_agreement", pages: 2 },
+      { id: "statement", type: "lease_statement", pages: 1 },
+    ],
   };
-  const holder = { kind: "truck", id: world.truck.id, label: "Truck 12" };
-  const missing = [{ kind: "lease", type: "lease_statement", label: "Lease, or statement of lease", holder }];
-  await page.route(`${SERVER}/v1/me/permit-book`, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), lease, missing } });
-  });
-  const read = page.waitForResponse(/permit-book\/documents\/paper\/pages\/1$/);
-  await page.route(/permit-book\/documents\/paper\/pages\/1$/, (route) =>
+  const ifta = {
+    id: "ifta",
+    kind: "filing",
+    type: "ifta_license",
+    label: "IFTA license",
+    number: "IFTA-9",
+    issuer: null,
+    jurisdictions: [],
+    holder: { kind: "carrier", id: "c", label: "Ridge" },
+    tripId: null,
+    validFrom: null,
+    expiresOn: null,
+    status: "active",
+    documents: [],
+  };
+  const stand = (path: string | RegExp, more: object) =>
+    page.route(path, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), ...more } });
+    });
+  const BOOK = `${SERVER}/v1/me/permit-book`;
+  await stand(BOOK, { lease, items: [ifta], missing: [] });
+  await page.route(/permit-book\/documents\//, (route) =>
     route.fulfill({
       path: "public/icon-512.png",
       contentType: "image/png",
@@ -167,20 +189,45 @@ test("the lease and its carrier are in the permit book, also without signal", as
   );
   await signIn(page, world.username);
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await (await read).finished();
+  const pages = () => pagesKept(page);
+  await expect.poll(pages, SOON).toBe(3);
   await page.waitForTimeout(3_500);
+  // A stand-in would go on answering.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await context.setOffline(true);
   await page.reload();
   await page.getByRole("link", { name: /^Truck 12/ }).click();
   await page.getByRole("link", { name: /Permit book/ }).click();
-  await expect(page.getByText("Not on file: Lease, or statement of lease, Truck 12")).toBeVisible();
-  await expect(page.getByText("Nothing in it yet.")).toBeHidden();
+  await expect(page.getByRole("link", { name: /^IFTA license/ })).toContainText("Ridge Carriers LLC, IFTA-9");
   const row = page.getByRole("link", { name: /^Leased to Ridge Carriers LLC/ });
   await expect(row).toContainText("USDOT 7654321, MC 123456");
   await row.click();
   await expect(page.getByLabel("Details")).toContainText("10 Main St, Memphis, TN 38103");
+  await expect(page.getByLabel("Details")).toContainText(`12-${world.tag}`);
   await expect(page.getByRole("link", { name: "901-555-0142" })).toHaveAttribute("href", "tel:9015550142");
-  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Statement of lease", "Lease agreement"]);
+  await expect(page.getByRole("img", { name: "Page 3" })).toBeVisible();
+
+  // In another truck, whose lease ran out and has no papers.
+  const truck = { id: "other", unitNumber: "14" };
+  const holder = { kind: "carrier", id: "c", label: "Ridge" };
+  const missing = [{ kind: "filing", type: "ifta_license", label: "IFTA license", holder }];
+  const ended = { ...lease, endsOn: "2026-06-30", documents: [] };
+  await stand(BOOK, { truck, lease: ended, items: [], missing });
+  await page.route(`${SERVER}/v1/me/equipment`, async (route) => {
+    const response = await route.fetch();
+    const all = await response.json();
+    await route.fulfill({ response, json: { ...all, truck: { ...all.truck, ...truck } } });
+  });
+  await context.setOffline(false);
+  await expect.poll(pages, SOON).toBe(0);
+  await expect(page.getByText("No scan on file.")).toBeVisible();
+  await expect(page.getByLabel("Details")).toContainText(/Truck\s*14/);
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page.getByText("Ended Jun 30, 2026")).toBeVisible();
+  await expect(page.getByText("Not on file: IFTA license, Ridge Carriers LLC")).toBeVisible();
+  await expect(page.getByText("Nothing in it yet.")).toBeHidden();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("a trailer reported unsafe doesn't keep the other one on the truck", async ({ page }) => {

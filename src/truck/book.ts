@@ -1,11 +1,12 @@
 import type { OllieClient, Result } from "@olliefms/sdk";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { Me } from "../auth/session.js";
 import { useClosed } from "../closed.js";
 import { useApp, useOnline } from "../context.js";
 import { store } from "../db.js";
 import type { Stop } from "../trips/model.js";
-import { useBook } from "./queries.js";
+import { useBook, useEquipment } from "./queries.js";
 
 type Papers = Result<"me.permitBook">["items"][number]["documents"];
 type Address = NonNullable<Stop["facility"]>["address"];
@@ -15,6 +16,7 @@ export interface Lease {
   startsOn: string;
   endsOn: string | null;
   carrier: {
+    id: string;
     name: string;
     legalName: string | null;
     mcNumber: string | null;
@@ -51,7 +53,7 @@ export async function readPage(client: OllieClient, document: string, page: numb
 export async function keepPages(client: OllieClient, book: Book, on: () => boolean, same: () => boolean) {
   const still = () => on() && same();
   const wanted = new Map(
-    [...(book.lease ? [book.lease] : []), ...book.items].flatMap(({ documents }) =>
+    [...book.items, ...(book.lease ? [book.lease] : [])].flatMap(({ documents }) =>
       documents.flatMap(({ id, pages }) =>
         Array.from({ length: pages }, (_, i) => [keyOf(id, i + 1), [id, i + 1]] as const),
       ),
@@ -79,6 +81,13 @@ export function useKeptBook(me: Me) {
   const closed = useClosed();
   const online = useOnline() && !closed;
   const { data, dataUpdatedAt } = useBook(me);
+  const queries = useQueryClient();
+  const { data: now } = useEquipment(me);
+  // Put in another truck, the driver needs that one's book at once.
+  const other = !!data && !!now && (now.truck?.id ?? null) !== (data.truck?.id ?? null);
+  useEffect(() => {
+    if (other && online) void queries.invalidateQueries({ queryKey: ["truck", "book"] });
+  }, [other, online, queries]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each look at the book tries again what is missing
   useEffect(() => {
     if (!data || !online) return;
