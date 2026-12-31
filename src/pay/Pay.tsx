@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useApp, useEntries, useMe, useTitle } from "../context.js";
 import { can, whyNot } from "../may.js";
@@ -18,7 +18,12 @@ export function Pay() {
     ...(can(me, "settlements.list") ? [["statements", "Statements"]] : []),
     ...(can(me, "expenses.list") ? [["receipts", "Receipts"]] : []),
   ] as [string, string][];
-  const [chosen, setShow] = useState(asked.get("show"));
+  const to = asked.get("show");
+  const [chosen, setShow] = useState(to);
+  // An alert can lead here while the other one is open.
+  useEffect(() => {
+    if (to) setShow(to);
+  }, [to]);
   const show = tabs.find(([value]) => value === chosen)?.[0] ?? tabs[0]?.[0];
   if (!show) return <Plain title={whyNot(me, "settlements.list", "You can't open this")} />;
   return (
