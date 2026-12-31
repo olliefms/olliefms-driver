@@ -18,14 +18,16 @@ export function Pay() {
     ...(can(me, "settlements.list") ? [["statements", "Statements"]] : []),
     ...(can(me, "expenses.list") ? [["receipts", "Receipts"]] : []),
   ] as [string, string][];
+  // It goes by the address, for an alert that leads here and for the way back. A press shows at once, and the
+  // address follows.
   const to = asked.get("show");
-  const [chosen, setShow] = useState(to);
-  // An alert can lead here while the other one is open.
-  useEffect(() => {
-    if (to) setShow(to);
-  }, [to]);
-  const show = tabs.find(([value]) => value === chosen)?.[0] ?? tabs[0]?.[0];
-  if (!show) return <Plain title={whyNot(me, "settlements.list", "You can't open this")} />;
+  const [chosen, setChosen] = useState(to);
+  useEffect(() => setChosen(to), [to]);
+  const show = chosen ?? tabs[0]?.[0];
+  if (show === "receipts" && !can(me, "expenses.list"))
+    return <Plain title={whyNot(me, "expenses.list", "You can't open this")} />;
+  if (!tabs.some(([value]) => value === show))
+    return <Plain title={whyNot(me, "settlements.list", "You can't open this")} />;
   return (
     <>
       <h1>Pay</h1>
@@ -38,8 +40,7 @@ export function Pay() {
                 name="show"
                 checked={show === value}
                 onChange={() => {
-                  setShow(value);
-                  // For the way back from one of them.
+                  setChosen(value);
                   ask({ show: value }, { replace: true });
                 }}
               />

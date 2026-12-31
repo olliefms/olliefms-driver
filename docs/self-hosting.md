@@ -225,7 +225,7 @@ Send drivers the app's address. It takes them through three steps:
   the driver can send a rejected one again with a better photo or another amount.
   One [paid back outside a statement](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/expenses.md#paid-back-outside-a-statement)
   shows the day, the method and the reference as the office typed them (from [pull request 250](https://github.com/olliefms/olliefms-server/pull/250) on),
-  and the driver gets an alert (from [pull request 251](https://github.com/olliefms/olliefms-server/pull/251) on).
+  and the driver gets an alert for one made in the last 30 days (from [pull request 251](https://github.com/olliefms/olliefms-server/pull/251) on).
 - **Tips.** A driver can leave a tip about a stop for other drivers, such as where the
   gate is, from when the trip is dispatched until 30 days after the visit, and say
   whether someone else's is still right. Drivers don't see who left one; the office
