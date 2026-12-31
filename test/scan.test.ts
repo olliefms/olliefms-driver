@@ -43,14 +43,22 @@ it("says what a decision does to the driver's pay", () => {
   );
   expect(one({ status: "rejected" })).toBe("Rejected");
   // Paid back by itself, it is no longer to come.
-  const reimbursement = { paidOn: "2099-12-30", method: "check", reference: "1042", amount: 145 };
+  const reimbursement = { paidOn: "2099-12-30", method: "check", reference: "1042", amount: 120 };
   const paid = { payEffect: { kind: "reimburse", amount: 145 }, reimbursement };
-  expect(one(paid)).toBe("$145.00 paid back Dec 30, 2099");
-  const how = (more: object) => paidHow({ reimbursement: { ...reimbursement, ...more } } as Expense);
+  expect(one(paid)).toBe("$120.00 paid back Dec 30, 2099");
+  expect(one({ ...paid, disposition: "partial", approvedAmount: 120 })).toBe(
+    "$120.00 paid back Dec 30, 2099",
+  );
+  expect(one({ ...paid, status: "rejected", payEffect: null })).toBe("Rejected");
+  expect(one({ ...paid, status: "voided" })).toBe("Voided");
+  const how = (more: object) =>
+    paidHow({ status: "approved", reimbursement: { ...reimbursement, ...more } } as Expense);
   expect(how({})).toBe("By check 1042");
   expect(how({ method: "ach", reference: null })).toBe("By ACH");
   expect(how({ method: "other", reference: null })).toBe("");
-  expect(paidHow({} as Expense)).toBe("");
+  expect(how({ method: "other" })).toBe("1042");
+  expect(paidHow({ status: "approved" } as Expense)).toBe("");
+  expect(paidHow({ status: "voided", reimbursement } as Expense)).toBe("");
 });
 
 it("opens an alert's own page, and no other address", () => {

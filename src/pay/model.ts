@@ -32,22 +32,23 @@ export const categoryOf = ({ category }: Expense): string => CATEGORY[category];
 
 export const METHOD = { ach: "ACH", check: "check", cash: "cash", card: "card", other: "other" };
 
+/** The payment that stands. One changed on an older server since is judged by its status. */
+const paidBack = ({ status, reimbursement }: Expense) => (status === "approved" ? reimbursement : null);
 /** How it was paid back outside a statement: "By check 1042". */
-export const paidHow = ({ reimbursement }: Expense): string =>
-  [
-    reimbursement && reimbursement.method !== "other" && `By ${METHOD[reimbursement.method]}`,
-    reimbursement?.reference,
-  ]
+export function paidHow(one: Expense): string {
+  const back = paidBack(one);
+  return [back && back.method !== "other" && `By ${METHOD[back.method]}`, back?.reference]
     .filter(Boolean)
     .join(" ");
+}
 
 /** What the office decided, and what that does to the driver's pay. */
 export function verdict(one: Expense): { says: string; tone: Tone } {
   if (one.status === "submitted") return { says: "In review", tone: "plain" };
   if (one.status === "voided") return { says: "Voided", tone: "plain" };
-  const { payEffect, reimbursement } = one;
-  if (reimbursement)
-    return { says: `${money(reimbursement.amount)} paid back ${dated(reimbursement.paidOn)}`, tone: "good" };
+  const { payEffect } = one;
+  const back = paidBack(one);
+  if (back) return { says: `${money(back.amount)} paid back ${dated(back.paidOn)}`, tone: "good" };
   if (payEffect?.kind === "deduct") {
     const off = `${money(payEffect.amount)} off your pay`;
     return { says: one.status === "rejected" ? `Rejected, ${off}` : off, tone: "watch" };
