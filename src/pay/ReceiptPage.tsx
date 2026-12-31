@@ -13,7 +13,7 @@ import { saySending } from "../shell/said.js";
 import { amountOf, money } from "../ui/money.js";
 import { Sure } from "../ui/Sure.js";
 import { useUnsaved } from "../ui/unsaved.js";
-import { categoryOf, dated, type Expense, verdict } from "./model.js";
+import { categoryOf, dated, type Expense, paidHow, verdict } from "./model.js";
 
 const LIST = "/pay?show=receipts";
 
@@ -49,6 +49,7 @@ export function ReceiptPage() {
         <b className={{ good: "good", watch: "warn", plain: "" }[tone]}>
           {back ? "Waiting to be sent back" : says}
         </b>
+        {paidHow(data) && <p className="notes">{paidHow(data)}</p>}
         {data.review?.note && <p className="notes">{data.review.note}</p>}
         {data.voided && <p className="notes">{data.voided.reason}</p>}
       </section>

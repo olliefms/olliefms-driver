@@ -119,6 +119,22 @@ test("a receipt entered without signal survives a restart, and is followed to it
   await page.getByRole("link", { name: "Pay" }).click();
   await page.getByRole("radio", { name: "Receipts" }).check();
   await expect(page.getByText("$412.60 back to you")).toBeVisible(SOON);
+
+  // The server these tests run against is from before the office could pay it back by itself.
+  const reimbursement = { id: "r", paidOn: "2099-12-30", method: "check", reference: "1042", amount: 412.6 };
+  await page.route(/\/v1\/expenses[/?]/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const json = body.items
+      ? { ...body, items: body.items.map((one: object) => ({ ...one, reimbursement })) }
+      : { ...body, reimbursement };
+    await route.fulfill({ response, json });
+  });
+  await page.reload();
+  await page.getByRole("radio", { name: "Receipts" }).check();
+  await page.getByRole("link", { name: /\$412\.60 paid back Dec 30, 2099/ }).click();
+  await expect(page.getByLabel("Decision")).toHaveText("$412.60 paid back Dec 30, 2099By check 1042");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("a statement shows what was paid and for what, and comes as a PDF", async ({ page }) => {
