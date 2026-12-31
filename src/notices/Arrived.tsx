@@ -10,7 +10,8 @@ export function Arrived() {
   const me = useMe();
   const { data, isFetchedAfterMount } = useAlerts();
   const mark = useMarkRead();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const where = pathname + search;
   const listed = pathname === "/alerts";
   const [upTo, setUpTo] = useState(() => noted(me.id));
   const newest = data?.[0]?.id ?? 0;
@@ -47,20 +48,20 @@ export function Arrived() {
   const [first] = fresh;
   // Gone to some other way, such as the banner over the trip: those are read too, each tried once. By id and not
   // by time, since the phone's clock may be wrong. One that comes later isn't.
-  const came = useRef({ pathname, upTo: 0 });
+  const came = useRef({ where, upTo: 0 });
   const tried = useRef(new Set<number>());
   // biome-ignore lint/correctness/useExhaustiveDependencies: `fresh` is made anew each time
   useEffect(() => {
-    if (came.current.pathname !== pathname) came.current = { pathname, upTo: newest };
+    if (came.current.where !== where) came.current = { where, upTo: newest };
     if (pressed) return;
     for (const one of fresh) {
       const page = linkOf(me, one);
-      const there = !!page && (pathname === page || pathname === `${page}/changes`);
+      const there = !!page && (where === page || pathname === page || pathname === `${page}/changes`);
       if (!there || one.id > came.current.upTo || tried.current.has(one.id)) continue;
       tried.current.add(one.id);
       mark.mutate({ id: one.id });
     }
-  }, [pathname, data, pressed]);
+  }, [where, data, pressed]);
 
   // Felt as well as seen, but not for what was there when the app was opened.
   const felt = useRef<number>(undefined);

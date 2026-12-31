@@ -116,7 +116,10 @@ test("a receipt entered without signal survives a restart, and is followed to it
   expect((await find())[0]).toMatchObject({ resubmission: { note: "Better photo" } });
   expect((await find())[0].documentIds).toHaveLength(2);
   await office("POST", `expenses/${expense.id}/review`, { decision: "approve" });
+  // Sending it again came back here. The menu opens Pay from its start.
+  await expect(page.getByRole("radio", { name: "Receipts" })).toBeChecked();
   await page.getByRole("link", { name: "Pay" }).click();
+  await expect(page.getByRole("radio", { name: "Statements" })).toBeChecked();
   await page.getByRole("radio", { name: "Receipts" }).check();
   await expect(page.getByText("$412.60 back to you")).toBeVisible(SOON);
 
@@ -130,8 +133,18 @@ test("a receipt entered without signal survives a restart, and is followed to it
       : { ...body, reimbursement };
     await route.fulfill({ response, json });
   });
+  // Where the alert about one payment for several receipts leads.
+  await page.getByRole("radio", { name: "Statements" }).check();
+  await page.evaluate(() =>
+    navigator.serviceWorker.dispatchEvent(
+      new MessageEvent("message", { data: { open: "/open?path=%2Fexpenses" } }),
+    ),
+  );
+  await expect(page.getByRole("radio", { name: "Receipts" })).toBeChecked();
+  await page.goBack();
+  await expect(page.getByRole("radio", { name: "Statements" })).toBeChecked();
+  await page.goForward();
   await page.reload();
-  await page.getByRole("radio", { name: "Receipts" }).check();
   await page.getByRole("link", { name: /\$412\.60 paid back Dec 30, 2099/ }).click();
   await expect(page.getByLabel("Decision")).toHaveText("$412.60 paid back Dec 30, 2099By check 1042");
   await page.unrouteAll({ behavior: "ignoreErrors" });

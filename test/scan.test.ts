@@ -63,6 +63,7 @@ it("says what a decision does to the driver's pay", () => {
 
 it("opens an alert's own page, and no other address", () => {
   expect(pageOf("/expenses/e1")).toBe("/pay/receipts/e1");
+  expect(pageOf("/expenses")).toBe("/pay?show=receipts");
   expect(pageOf("/settlements/s1")).toBe("/pay/statements/s1");
   for (const path of ["/constructor/x", "/invoices/1", "//evil.example/x", "/trips/a/b"])
     expect(pageOf(path)).toBeUndefined();

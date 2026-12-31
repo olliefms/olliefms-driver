@@ -18,6 +18,8 @@ export const pageOfNotice = ({ path, payload }: Pick<Notice, "path" | "payload">
 export function pageOf(path: string | null | undefined): string | undefined {
   if (path === "/me/driver") return "/license";
   if (path === "/me/permit-book") return "/truck/permits";
+  // One payment for several receipts.
+  if (path === "/expenses") return "/pay?show=receipts";
   // Only the driver it is about gets one that leads there.
   if (/^\/drivers\/[\w-]+\/bonuses$/.test(path ?? "")) return "/pay/bonuses";
   const [, kind = "", id] = /^\/(\w+)\/([\w-]+)$/.exec(path ?? "") ?? [];
@@ -26,6 +28,7 @@ export function pageOf(path: string | null | undefined): string | undefined {
 
 const NEEDS: [string, OperationId][] = [
   ["/pay/receipts/", "expenses.get"],
+  ["/pay?show=receipts", "expenses.list"],
   ["/pay/statements/", "settlements.get"],
   ["/pay/bonuses", "settlements.list"],
 ];

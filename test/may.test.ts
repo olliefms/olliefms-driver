@@ -43,6 +43,9 @@ it("links an alert only to a page that opens", () => {
   const receipt = { path: "/expenses/e1", payload: {} };
   expect(linkOf(me(["expenses"]), receipt)).toBe("/pay/receipts/e1");
   expect(linkOf(me([]), receipt)).toBeUndefined();
+  const receipts = { path: "/expenses", payload: {} };
+  expect(linkOf(me(["expenses"]), receipts)).toBe("/pay?show=receipts");
+  expect(linkOf(me([]), receipts)).toBeUndefined();
   expect(linkOf(me([]), { path: "/trips/t1", payload: {} })).toBe("/trips/t1");
   const bonus = { path: "/drivers/d1/bonuses", payload: {} };
   const paid = (features: string[]) => ({ ...me(features), scopes: ["driver-settlements:read:self"] });
