@@ -5,9 +5,7 @@ import { can, whyNot } from "../may.js";
 import { Back, Plain } from "../shell/Shell.js";
 import { money } from "../ui/money.js";
 import { Pdf } from "../ui/Pdf.js";
-import { dated, grouped, period, type Settlement, wagesLeft, wording } from "./model.js";
-
-const METHOD = { ach: "ACH", check: "check", cash: "cash", card: "card", other: "other" };
+import { dated, grouped, METHOD, period, type Settlement, wagesLeft, wording } from "./model.js";
 
 export function Statement() {
   const { statement: id = "" } = useParams();

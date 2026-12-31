@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { pageOf } from "../src/notices/model.js";
-import { type Expense, verdict } from "../src/pay/model.js";
+import { type Expense, paidHow, verdict } from "../src/pay/model.js";
 import { likely, likelyKind, placeFor, places } from "../src/scan/kinds.js";
 import { amountOf, gallonsOf, money } from "../src/ui/money.js";
 import { stop, trip } from "./trips.js";
@@ -42,6 +42,15 @@ it("says what a decision does to the driver's pay", () => {
     "Rejected, $9.00 off your pay",
   );
   expect(one({ status: "rejected" })).toBe("Rejected");
+  // Paid back by itself, it is no longer to come.
+  const reimbursement = { paidOn: "2099-12-30", method: "check", reference: "1042", amount: 145 };
+  const paid = { payEffect: { kind: "reimburse", amount: 145 }, reimbursement };
+  expect(one(paid)).toBe("$145.00 paid back Dec 30, 2099");
+  const how = (more: object) => paidHow({ reimbursement: { ...reimbursement, ...more } } as Expense);
+  expect(how({})).toBe("By check 1042");
+  expect(how({ method: "ach", reference: null })).toBe("By ACH");
+  expect(how({ method: "other", reference: null })).toBe("");
+  expect(paidHow({} as Expense)).toBe("");
 });
 
 it("opens an alert's own page, and no other address", () => {
